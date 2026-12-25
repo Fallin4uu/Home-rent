@@ -161,11 +161,11 @@ CREATE TABLE `users` (
 -- Dumping data for table `users`
 --
 
-INSERT INTO `users` (`id`, `name`, `email`, `password`, `phone`, `nid`, `user_type`, `nid_verified`, `created_at`) VALUES
-(1, 'Demo Owner', 'owner@demo.com', '$2y$10$fWJ5wGF8.g75QxGdJgX.W.h.2n.H.m7x/yJ7X.W8g/z.J5g.J6X.W', '01711111111', '19901234567890123', 'owner', 1, '2025-09-05 15:46:58'),
-(2, 'Demo Renter', 'renter@demo.com', '$2y$10$k5i./JOo9g/wJ3xYytO8QOqQPR8gMuS/wEEoE3xKmuvoLo6ZsfIoi', '01722222222', '1990123456', 'renter', 1, '2025-09-05 16:15:06'),
-(3, 'Demo Renter 2', 'renter2@demo.com', '$2y$10$k5i./JOo9g/wJ3xYytO8QOqQPR8gMuS/wEEoE3xKmuvoLo6ZsfIoi', '01744444444', '1990123458', 'renter', 1, '2025-09-08 17:23:29'),
-(4, 'Demo Owner 2', 'owner2@demo.com', '$2y$10$k5i./JOo9g/wJ3xYytO8QOqQPR8gMuS/wEEoE3xKmuvoLo6ZsfIoi', '01755555555', '1990123459', 'owner', 1, '2025-09-08 17:26:01');
+-- Demo accounts for local use. All three use the password: password123
+INSERT INTO `users` (`id`, `name`, `email`, `password`, `phone`, `nid`, `user_type`, `nid_verified`) VALUES
+(1, 'Demo Owner', 'owner@demo.com', '$2y$10$k5i./JOo9g/wJ3xYytO8QOqQPR8gMuS/wEEoE3xKmuvoLo6ZsfIoi', '01711111111', '19901234567890123', 'owner', 1),
+(2, 'Demo Renter', 'renter@demo.com', '$2y$10$k5i./JOo9g/wJ3xYytO8QOqQPR8gMuS/wEEoE3xKmuvoLo6ZsfIoi', '01722222222', '1990123456', 'renter', 1),
+(3, 'Demo Admin', 'admin@demo.com', '$2y$10$k5i./JOo9g/wJ3xYytO8QOqQPR8gMuS/wEEoE3xKmuvoLo6ZsfIoi', '01733333333', '1990123457', 'admin', 1);
 
 --
 -- Indexes for dumped tables

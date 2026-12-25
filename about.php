@@ -1,16 +1,5 @@
 <?php include 'includes/header.php'; ?>
 
-<style>
-    .team-member img {
-        width: 150px;
-        height: 150px;
-        object-fit: cover;
-        border-radius: 50%;
-        border: 5px solid #fff;
-        box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
-    }
-</style>
-
 <section class="bg-light py-5">
     <div class="container text-center">
         <h1 class="display-4">About HomeRent</h1>
@@ -68,34 +57,9 @@
 </section>
 
 <section class="container my-5 text-center">
-    <h2 class="section-title">Meet Our Team</h2>
-    <p class="lead mb-5">The passionate individuals behind HomeRent</p>
-    <div class="row g-4">
-        <div class="col-md-4">
-            <div class="team-member">
-                <img src="https://images.unsplash.com/photo-1599566150163-29194dcaad36?q=80&w=1887&auto=format&fit=crop"
-                    alt="Team Member">
-                <h4 class="mt-3">Rahim Ahmed</h4>
-                <p class="text-muted">Founder & CEO</p>
-            </div>
-        </div>
-        <div class="col-md-4">
-            <div class="team-member">
-                <img src="https://images.unsplash.com/photo-1544005313-94ddf0286df2?q=80&w=1888&auto=format&fit=crop"
-                    alt="Team Member">
-                <h4 class="mt-3">Fatima Chowdhury</h4>
-                <p class="text-muted">Head of Operations</p>
-            </div>
-        </div>
-        <div class="col-md-4">
-            <div class="team-member">
-                <img src="https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?q=80&w=1887&auto=format&fit=crop"
-                    alt="Team Member">
-                <h4 class="mt-3">Kamal Hasan</h4>
-                <p class="text-muted">Lead Developer</p>
-            </div>
-        </div>
-    </div>
+    <h2 class="section-title">Meet the Developer</h2>
+    <h4 class="mt-4">Ashfaq Rahman Khan Araf</h4>
+    <p class="text-muted">Designer and developer of HomeRent</p>
 </section>
 
 <?php include 'includes/footer.php'; ?>
