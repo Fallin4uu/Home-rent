@@ -12,18 +12,19 @@ require_form($back);
 $property_id = (int) post('id');
 $property = query("SELECT owner_id, image_url FROM properties WHERE id = ?", 'i', $property_id)->fetch_assoc();
 if (!$property || (!$is_admin && (int) $property['owner_id'] !== (int) $_SESSION['id'])) {
-    flash('That property could not be found.', 'danger');
+    flash('That home could not be found.', 'danger');
     redirect($back);
 }
 
 // Remove everything that points at the property, then the property itself: all of it or none of it
 $conn->begin_transaction();
-foreach (['messages', 'reviews', 'favorites', 'rental_applications', 'renter_ratings'] as $table) {
+$photos = photos(['id' => $property_id] + $property);
+foreach (['viewings', 'property_images', 'messages', 'reviews', 'favorites', 'rental_applications', 'renter_ratings'] as $table) {
     query("DELETE FROM $table WHERE property_id = ?", 'i', $property_id);
 }
 query("DELETE FROM properties WHERE id = ?", 'i', $property_id);
 $conn->commit();
-delete_property_image($property['image_url']);
+array_map('delete_property_image', $photos);
 
-flash('The property was deleted.');
+flash('The home was deleted.');
 redirect($back);

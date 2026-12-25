@@ -1,115 +1,31 @@
-<?php include 'includes/header.php'; ?>
-
-<section class="bg-light py-5">
-    <div class="container text-center">
-        <h1 class="display-4">Frequently Asked Questions</h1>
-        <p class="lead">Have questions? We have answers. Find what you're looking for below.</p>
-    </div>
-</section>
-
-<div class="container my-5">
-    <div class="row">
-        <div class="col-md-10 mx-auto">
-
-            <h2 class="mb-4">For Renters</h2>
-            <div class="accordion" id="faqAccordionRenters">
-                <div class="accordion-item">
-                    <h2 class="accordion-header" id="headingRenterOne">
-                        <button class="accordion-button" type="button" data-bs-toggle="collapse"
-                            data-bs-target="#collapseRenterOne" aria-expanded="true">
-                            How do I search for a property?
-                        </button>
-                    </h2>
-                    <div id="collapseRenterOne" class="accordion-collapse collapse show"
-                        data-bs-parent="#faqAccordionRenters">
-                        <div class="accordion-body">
-                            Use the search bar on our homepage or visit the "Listings" page. You can filter by location,
-                            price, number of bedrooms, and bathrooms to find the perfect home that matches your needs.
-                        </div>
-                    </div>
-                </div>
-                <div class="accordion-item">
-                    <h2 class="accordion-header" id="headingRenterTwo">
-                        <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse"
-                            data-bs-target="#collapseRenterTwo">
-                            Are the listings on HomeRent verified?
-                        </button>
-                    </h2>
-                    <div id="collapseRenterTwo" class="accordion-collapse collapse"
-                        data-bs-parent="#faqAccordionRenters">
-                        <div class="accordion-body">
-                            Yes. We have a dedicated team that verifies each property listing to ensure it is authentic
-                            and that the information provided is accurate. We prioritize your safety and security.
-                        </div>
-                    </div>
-                </div>
-                <div class="accordion-item">
-                    <h2 class="accordion-header" id="headingRenterThree">
-                        <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse"
-                            data-bs-target="#collapseRenterThree">
-                            How do I contact a property owner?
-                        </button>
-                    </h2>
-                    <div id="collapseRenterThree" class="accordion-collapse collapse"
-                        data-bs-parent="#faqAccordionRenters">
-                        <div class="accordion-body">
-                            On each property details page, there is a contact form that allows you to send a secure
-                            message directly to the owner. You must be logged into your account to use this feature.
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <h2 class="my-4 pt-4">For Property Owners</h2>
-            <div class="accordion" id="faqAccordionOwners">
-                <div class="accordion-item">
-                    <h2 class="accordion-header" id="headingOwnerOne">
-                        <button class="accordion-button" type="button" data-bs-toggle="collapse"
-                            data-bs-target="#collapseOwnerOne" aria-expanded="true">
-                            How do I list my property on HomeRent?
-                        </button>
-                    </h2>
-                    <div id="collapseOwnerOne" class="accordion-collapse collapse show"
-                        data-bs-parent="#faqAccordionOwners">
-                        <div class="accordion-body">
-                            First, sign up for an "Owner" account. Once you are logged in to your Owner Dashboard, you
-                            will see an "Add New Property" button. Click it and fill out the form with your property's
-                            details and photos.
-                        </div>
-                    </div>
-                </div>
-                <div class="accordion-item">
-                    <h2 class="accordion-header" id="headingOwnerTwo">
-                        <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse"
-                            data-bs-target="#collapseOwnerTwo">
-                            What are the fees for listing a property?
-                        </button>
-                    </h2>
-                    <div id="collapseOwnerTwo" class="accordion-collapse collapse" data-bs-parent="#faqAccordionOwners">
-                        <div class="accordion-body">
-                            Listing your property on HomeRent is completely free. We aim to provide a simple and
-                            accessible platform for owners to connect with potential tenants without any upfront costs.
-                        </div>
-                    </div>
-                </div>
-                <div class="accordion-item">
-                    <h2 class="accordion-header" id="headingOwnerThree">
-                        <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse"
-                            data-bs-target="#collapseOwnerThree">
-                            How do I manage my listings?
-                        </button>
-                    </h2>
-                    <div id="collapseOwnerThree" class="accordion-collapse collapse"
-                        data-bs-parent="#faqAccordionOwners">
-                        <div class="accordion-body">
-                            Your Owner Dashboard contains a "My Properties" section. From there, you can view, edit, or
-                            delete any of your listings at any time.
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
-</div>
-
-<?php include 'includes/footer.php'; ?>
+<?php
+require 'config/db.php';
+$questions = [
+    'renters' => ['Renting a home', [
+        ['How do I find a home in one area?', 'Open Homes and type the area or street. You can also set the rent, bedrooms, bathrooms and furnishing, and sort by the lowest rent.'],
+        ['How does a visit work?', 'Open a home, choose a day and time, and send it. The owner confirms or declines it, and you see the answer on your dashboard. You can cancel at any time.'],
+        ['What happens after I apply?', 'The owner reads your note and approves or rejects it. When you are approved, the home is marked as rented so nobody else can apply.'],
+        ['Has someone checked the homes?', 'Owners write their own listings, and an admin can remove one that breaks the rules. Always visit a home before you pay anything, and never send money to hold a place you have not seen.'],
+        ['Can I pay rent here?', 'No. You agree on payment with the owner directly. HomeRent never asks for money.'],
+    ]],
+    'owners' => ['Listing a home', [
+        ['What does it cost?', 'Nothing. You can list as many homes as you like.'],
+        ['Which photos should I add?', 'Up to 8 photos as JPG, PNG, WebP or GIF, each under 5 MB. Start with the living room in daylight, because the first photo is the one people see in the search.'],
+        ['How do I hide a home?', 'Open Edit on your dashboard and set the status to Hidden. Set it to Listed when you want it back.'],
+        ['Can I choose between renters?', 'Yes. You see every application with the renter\'s note and their rating from earlier owners. Nothing is approved until you press Approve.'],
+    ]],
+    'account' => ['Your account', [
+        ['Why do you ask for an NID number?', 'It tells owners and renters that they are dealing with a real person. This demo only checks that the number has 10, 13 or 17 digits. Please do not enter a real one here.'],
+        ['I forgot my password', 'Send a message from the Contact page. An admin can give you a link that lets you choose a new one.'],
+    ]],
+];
+page_start('Help', 'Answers about finding a home, visits, applications and listing your own place.');
+page_head('Help', '', '<div class="row">' . implode('', array_map(fn($k) => "<a class=\"btn line\" href=\"#$k\">{$questions[$k][0]}</a>", array_keys($questions))) . '</div>');
+?>
+<div class="band"><div class="in stack-l">
+<?php foreach ($questions as $key => [$title, $list]): ?>
+<section class="split" id="<?= $key ?>"><h2><?= $title ?></h2><div class="ask"><?php foreach ($list as $i => [$q, $a]): ?><details<?= $i ? '' : ' open' ?>><summary><?= h($q) ?></summary><p><?= h($a) ?></p></details><?php endforeach; ?></div></section>
+<?php endforeach; ?>
+</div></div>
+<section class="band soft tight"><div class="in between" style="margin-bottom:0"><h2>Something else?</h2><a class="btn" href="contact.php">Write to us</a></div></section>
+<?php page_end();

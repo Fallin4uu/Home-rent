@@ -1,0 +1,2 @@
+<?php /* The admin menu, included by each admin page */ ?>
+<nav class="tabs" aria-label="Admin"><?php foreach (['index.php' => 'Overview', 'manage_listings.php' => 'Homes', 'manage_users.php' => 'People', 'reviews.php' => 'Reviews', 'contact_messages.php' => 'Messages'] as $page => $label): ?><a href="<?= $page ?>"<?= $page === basename($_SERVER['SCRIPT_NAME']) ? ' aria-current="page"' : '' ?>><?= $label ?></a><?php endforeach; ?></nav>

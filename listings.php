@@ -1,142 +1,42 @@
 <?php
-include 'includes/header.php';
+require 'config/db.php';
 
-// Pagination setup
-$limit = 8; // Properties per page
-$page = isset($_GET['page']) && is_numeric($_GET['page']) ? max(1, (int) $_GET['page']) : 1;
-$offset = ($page - 1) * $limit;
+$per_page = 12;
+$value = fn(string $k): string => is_string($_GET[$k] ?? null) ? trim($_GET[$k]) : '';
+$filters = array_filter(array_combine(
+    $keys = ['location', 'bedrooms', 'bathrooms', 'min_price', 'max_price', 'furnished', 'sort'],
+    array_map($value, $keys)
+), fn($v) => $v !== '' && $v !== '0');
+$page = max(1, (int) $value('page'));
+[$homes, $total] = find_homes($filters, $per_page, ($page - 1) * $per_page);
+$pages = (int) ceil($total / $per_page);
 
-// Search and filter logic (from GET parameters)
-$location = isset($_GET['location']) ? trim($_GET['location']) : '';
-$bedrooms = isset($_GET['bedrooms']) ? (int) $_GET['bedrooms'] : 0;
-$bathrooms = isset($_GET['bathrooms']) ? (int) $_GET['bathrooms'] : 0;
-$max_price = isset($_GET['max_price']) && is_numeric($_GET['max_price']) ? (int) $_GET['max_price'] : 0;
-
-$params = [];
-$types = '';
-$conditions = [];
-$sql_base = "FROM properties WHERE status = 'listed'";
-
-// Build query conditions based on filters
-if (!empty($location)) {
-    $conditions[] = "(city LIKE ? OR address LIKE ?)";
-    array_push($params, "%$location%", "%$location%");
-    $types .= 'ss';
-}
-if ($bedrooms > 0) {
-    $conditions[] = "bedrooms >= ?";
-    $params[] = $bedrooms;
-    $types .= 'i';
-}
-if ($bathrooms > 0) {
-    $conditions[] = "bathrooms >= ?";
-    $params[] = $bathrooms;
-    $types .= 'i';
-}
-if ($max_price > 0) {
-    $conditions[] = "price <= ?";
-    $params[] = $max_price;
-    $types .= 'i';
-}
-
-if (!empty($conditions)) {
-    $sql_base .= " AND " . implode(" AND ", $conditions);
-}
-
-// Get total count for pagination
-$sql_count = "SELECT COUNT(*) as total " . $sql_base;
-$stmt_count = $conn->prepare($sql_count);
-if (!empty($params)) {
-    $stmt_count->bind_param($types, ...$params);
-}
-$stmt_count->execute();
-$total_results = $stmt_count->get_result()->fetch_assoc()['total'];
-$total_pages = ceil($total_results / $limit);
-
-// Get properties for the current page
-$sql_properties = "SELECT * " . $sql_base . " ORDER BY created_at DESC LIMIT ? OFFSET ?";
-$params[] = $limit;
-$types .= 'i';
-$params[] = $offset;
-$types .= 'i';
-
-$stmt_properties = $conn->prepare($sql_properties);
-if (!empty($params)) {
-    $stmt_properties->bind_param($types, ...$params);
-}
-$stmt_properties->execute();
-$result = $stmt_properties->get_result();
-
+$location = $filters['location'] ?? '';
+page_start($location ? "Homes to rent in $location" : 'Homes to rent');
+page_head($location ? "Homes in $location" : 'Homes to rent');
 ?>
-
-<div class="container my-5">
-    <h1 class="mb-4">All Listings</h1>
-
-    <div class="card card-body mb-5 shadow-sm">
-        <form action="listings.php" method="GET" class="row g-3 align-items-center">
-            <div class="col-md-3">
-                <input type="search" name="location" placeholder="City or area (e.g., Gulshan)" class="form-control"
-                    value="<?php echo htmlspecialchars($location); ?>">
-            </div>
-            <div class="col-md-2">
-                <select name="bedrooms" class="form-select">
-                    <option value="">Any Beds</option>
-                    <option value="1" <?php if ($bedrooms == 1)
-                        echo 'selected'; ?>>1+</option>
-                    <option value="2" <?php if ($bedrooms == 2)
-                        echo 'selected'; ?>>2+</option>
-                    <option value="3" <?php if ($bedrooms == 3)
-                        echo 'selected'; ?>>3+</option>
-                    <option value="4" <?php if ($bedrooms == 4)
-                        echo 'selected'; ?>>4+</option>
-                </select>
-            </div>
-            <div class="col-md-2">
-                <select name="bathrooms" class="form-select">
-                    <option value="">Any Baths</option>
-                    <option value="1" <?php if ($bathrooms == 1)
-                        echo 'selected'; ?>>1+</option>
-                    <option value="2" <?php if ($bathrooms == 2)
-                        echo 'selected'; ?>>2+</option>
-                    <option value="3" <?php if ($bathrooms == 3)
-                        echo 'selected'; ?>>3+</option>
-                </select>
-            </div>
-            <div class="col-md-3">
-                <input type="number" name="max_price" placeholder="Max Price (BDT)" class="form-control"
-                    value="<?php echo htmlspecialchars($max_price > 0 ? $max_price : ''); ?>">
-            </div>
-            <div class="col-md-2 d-grid">
-                <button type="submit" class="btn btn-primary">Filter</button>
-            </div>
-        </form>
-    </div>
-
-    <div class="row row-cols-1 row-cols-md-2 row-cols-lg-4 g-4">
-        <?php if ($result->num_rows > 0): ?>
-            <?php while ($row = $result->fetch_assoc()): ?>
-                <?php echo property_card($row); ?>
-            <?php endwhile; ?>
-        <?php else: ?>
-            <div class="col-12">
-                <div class="alert alert-warning text-center">No properties found matching your criteria.</div>
-            </div>
-        <?php endif; ?>
-    </div>
-
-    <nav aria-label="Page navigation" class="mt-5">
-        <ul class="pagination justify-content-center">
-            <?php if ($total_pages > 1): ?>
-                <?php for ($i = 1; $i <= $total_pages; $i++): ?>
-                    <li class="page-item <?php if ($i == $page)
-                        echo 'active'; ?>">
-                        <a class="page-link"
-                            href="listings.php?page=<?php echo $i; ?>&location=<?php echo urlencode($location); ?>&bedrooms=<?php echo $bedrooms; ?>&bathrooms=<?php echo $bathrooms; ?>&max_price=<?php echo $max_price; ?>"><?php echo $i; ?></a>
-                    </li>
-                <?php endfor; ?>
-            <?php endif; ?>
-        </ul>
-    </nav>
+<div class="in browse">
+<form class="filters" id="filters">
+<label class="f">Area or street <input name="location" value="<?= h($location) ?>" placeholder="Dhanmondi"></label>
+<div class="f">Bedrooms
+<div class="pills"><?php foreach (['' => 'Any', 1 => '1+', 2 => '2+', 3 => '3+', 4 => '4+'] as $n => $label): ?><label><input type="radio" name="bedrooms" value="<?= $n ?>"<?= (string) $n === ($filters['bedrooms'] ?? '') ? ' checked' : '' ?>><?= $label ?></label><?php endforeach; ?></div></div>
+<div class="f">Bathrooms
+<div class="pills"><?php foreach (['' => 'Any', 1 => '1+', 2 => '2+', 3 => '3+'] as $n => $label): ?><label><input type="radio" name="bathrooms" value="<?= $n ?>"<?= (string) $n === ($filters['bathrooms'] ?? '') ? ' checked' : '' ?>><?= $label ?></label><?php endforeach; ?></div></div>
+<div class="form pair-only"><div class="pair two"><label class="f">Rent from <input type="number" name="min_price" min="0" step="1000" value="<?= h($filters['min_price'] ?? '') ?>" placeholder="৳0"></label><label class="f">Rent up to <input type="number" name="max_price" min="0" step="1000" value="<?= h($filters['max_price'] ?? '') ?>" placeholder="Any"></label></div></div>
+<label class="f">Furnishing <select name="furnished"><?= options(['' => 'Any'] + FURNISHED, $filters['furnished'] ?? '') ?></select></label>
+<label class="f">Sort by <select name="sort"><?= options(SORTS, $filters['sort'] ?? 'new') ?></select></label>
+<div class="row"><button class="btn">Show homes</button><a class="link" href="listings.php">Clear all</a></div>
+</form>
+<div id="results" aria-live="polite">
+<p class="found"><b><?= $total ?></b> <?= $total === 1 ? 'home' : 'homes' ?><?= $filters ? ' match your search' : ' to rent' ?></p>
+<?php if ($homes): ?>
+<div class="homes"><?php foreach ($homes as $home) { echo property_card($home); } ?></div>
+<?php else: ?>
+<div class="empty"><h3>Nothing matches yet</h3><p>Try a higher rent, fewer bedrooms or a wider area.</p><a class="btn" href="listings.php">Show all homes</a></div>
+<?php endif; ?>
+<?php if ($pages > 1): ?>
+<nav class="pages" aria-label="Pages"><?php for ($i = 1; $i <= $pages; $i++): ?><a href="listings.php?<?= h(http_build_query(['page' => $i] + $filters)) ?>"<?= $i === $page ? ' aria-current="page"' : '' ?>><?= $i ?></a><?php endfor; ?></nav>
+<?php endif; ?>
 </div>
-
-<?php include 'includes/footer.php'; ?>
+</div>
+<?php page_end();

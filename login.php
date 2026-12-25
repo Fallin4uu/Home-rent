@@ -1,127 +1,45 @@
 <?php
-// Include config file
-require_once 'config/db.php';
-
-// If user is already logged in, redirect them to the homepage
-if (isset($_SESSION['loggedin']) && $_SESSION['loggedin'] === true) {
-    header("location: index.php");
-    exit;
+require 'config/db.php';
+if (logged_in()) {
+    redirect(dashboard_url());
 }
+// Only pages of this website may follow the login
+$next = is_string($_GET['next'] ?? null) && preg_match('/^[a-z_]+\.php(\?[a-z_]+=\d+)?$/', $_GET['next']) ? $_GET['next'] : '';
+$email = post('email');
+$errors = [];
 
-$email = $password = "";
-$email_err = $password_err = $login_err = "";
-
-// Processing form data when form is submitted
-if ($_SERVER["REQUEST_METHOD"] == "POST") {
-
-    // Check if email is empty
-    if (empty(trim($_POST["email"]))) {
-        $email_err = "Please enter your email.";
-    } else {
-        $email = trim($_POST["email"]);
-    }
-
-    // Check if password is empty
-    if (empty(trim($_POST["password"]))) {
-        $password_err = "Please enter your password.";
-    } else {
-        $password = $_POST["password"]; // not trimmed: sign-up stores it exactly as typed
-    }
-
-    // Validate credentials if there are no input errors
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $user = query('SELECT id, name, email, password, user_type, is_active FROM users WHERE email = ?', 's', $email)->fetch_assoc();
     if (!csrf_ok()) {
-        $login_err = "Your session expired. Please try again.";
-    } elseif (empty($email_err) && empty($password_err)) {
-        // Prepare a select statement
-        $sql = "SELECT id, name, email, password, user_type FROM users WHERE email = ?";
-
-        if ($stmt = $conn->prepare($sql)) {
-            // Bind variables to the prepared statement as parameters
-            $stmt->bind_param("s", $param_email);
-            
-            // Set parameters
-            $param_email = $email;
-
-            // Attempt to execute the prepared statement
-            if ($stmt->execute()) {
-                // Store result
-                $stmt->store_result();
-
-                // Check if email exists, if yes then verify password
-                if ($stmt->num_rows == 1) {
-                    // Bind result variables
-                    $stmt->bind_result($id, $name, $email, $hashed_password, $user_type);
-                    if ($stmt->fetch()) {
-                        if (password_verify($password, $hashed_password)) {
-                            // Password is correct, so start a new session
-                            session_regenerate_id(true); // Regenerate session ID for security
-                            
-                            // Store data in session variables
-                            $_SESSION["loggedin"] = true;
-                            $_SESSION["id"] = $id;
-                            $_SESSION["name"] = $name;
-                            $_SESSION["email"] = $email;
-                            $_SESSION["user_type"] = $user_type;
-
-                            // Redirect user to home page
-                            redirect("index.php");
-                        } else {
-                            // Password is not valid
-                            $login_err = "Invalid email or password.";
-                        }
-                    }
-                } else {
-                    // Email doesn't exist
-                    $login_err = "Invalid email or password.";
-                }
-            } else {
-                echo "Oops! Something went wrong. Please try again later.";
-            }
-            // Close statement
-            $stmt->close();
+        $errors[] = 'Your session expired. Please try again.';
+    } elseif (count_of('SELECT COUNT(*) FROM login_attempts WHERE email = ? AND tried_at > NOW() - INTERVAL 15 MINUTE', 's', mb_substr($email, 0, 255)) >= 8) {
+        $errors[] = 'Too many tries. Please wait 15 minutes, or ask us for a new password.';
+    } elseif (!$user || !password_verify((string) ($_POST['password'] ?? ''), $user['password'])) {
+        query('INSERT INTO login_attempts (email) VALUES (?)', 's', mb_substr($email, 0, 255));
+        $errors[] = 'That email and password do not match.';
+    } elseif (!$user['is_active']) {
+        $errors[] = 'This account is suspended. Please contact us.';
+    } else {
+        query('DELETE FROM login_attempts WHERE email = ? OR tried_at < NOW() - INTERVAL 1 DAY', 's', $email);
+        session_regenerate_id(true); // a new session id, so an old one cannot be reused
+        foreach (['id', 'name', 'email', 'user_type'] as $field) {
+            $_SESSION[$field] = $user[$field];
         }
+        $_SESSION['loggedin'] = true;
+        redirect($next ?: dashboard_url());
     }
 }
+page_start('Log in');
 ?>
-
-<?php include 'includes/header.php'; ?>
-
-<div class="container my-5">
-    <div class="row justify-content-center">
-        <div class="col-md-6">
-            <div class="card shadow-sm">
-                <div class="card-body p-5">
-                    <h2 class="text-center mb-4">Login</h2>
-
-                    <?php 
-                    if (!empty($login_err)) {
-                        echo '<div class="alert alert-danger">' . $login_err . '</div>';
-                    }        
-                    ?>
-
-                    <form action="<?php echo htmlspecialchars($_SERVER["PHP_SELF"]); ?>" method="post">
-                        <?php echo csrf_field(); ?>
-                        <div class="mb-3">
-                            <label for="email" class="form-label">Email Address</label>
-                            <input type="email" name="email" id="email" class="form-control <?php echo (!empty($email_err)) ? 'is-invalid' : ''; ?>" value="<?php echo h($email); ?>">
-                            <span class="invalid-feedback"><?php echo $email_err; ?></span>
-                        </div>
-                        <div class="mb-3">
-                            <label for="password" class="form-label">Password</label>
-                            <input type="password" name="password" id="password" class="form-control <?php echo (!empty($password_err)) ? 'is-invalid' : ''; ?>">
-                            <span class="invalid-feedback"><?php echo $password_err; ?></span>
-                        </div>
-                        <div class="d-grid mt-4">
-                            <button type="submit" class="btn btn-primary btn-lg">Login</button>
-                        </div>
-                        <p class="text-center mt-3">
-                            Don't have an account? <a href="signup.php">Sign up now</a>.
-                        </p>
-                    </form>
-                </div>
-            </div>
-        </div>
-    </div>
+<div class="door">
+<div><h1>Welcome back</h1><p class="lead" style="margin-top:18px">Your saved homes, visits and messages are where you left them.</p></div>
+<div><form class="form" method="post">
+<?php show_errors($errors); ?>
+<?= csrf_field() ?>
+<label class="f">Email <input type="email" name="email" autocomplete="email" value="<?= h($email) ?>" required></label>
+<label class="f">Password <input type="password" name="password" autocomplete="current-password" required></label>
+<button class="btn act wide">Log in</button>
+</form>
+<p class="side-note">New here? <a class="link" href="signup.php">Open an account</a>. Forgot your password? <a class="link" href="contact.php">Write to us</a>.</p></div>
 </div>
-
-<?php include 'includes/footer.php'; ?>
+<?php page_end();

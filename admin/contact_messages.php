@@ -1,38 +1,14 @@
 <?php
-include 'admin_header.php';
-
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    require_form('contact_messages.php');
-    query("UPDATE contact_messages SET is_read = 1 WHERE id = ?", 'i', (int) post('id'));
-    redirect('contact_messages.php');
-}
-$contact_messages = query("SELECT * FROM contact_messages ORDER BY is_read, created_at DESC LIMIT 200");
+require '../config/db.php';
+require_role('admin');
+$messages = query("SELECT * FROM contact_messages ORDER BY is_read, id DESC LIMIT 200")->fetch_all(MYSQLI_ASSOC);
+page_start('Contact messages');
+page_head('Contact messages');
 ?>
-
-<div class="container my-5">
-    <h2 class="mb-4">Contact Messages</h2>
-    <?php if ($contact_messages->num_rows === 0): ?>
-        <div class="alert alert-info">No messages yet.</div>
-    <?php endif; ?>
-    <?php while ($message = $contact_messages->fetch_assoc()): ?>
-        <div class="card mb-3 <?php echo $message['is_read'] ? '' : 'border-primary'; ?>">
-            <div class="card-body">
-                <h5 class="card-title"><?php echo h($message['subject']); ?></h5>
-                <h6 class="card-subtitle mb-2 text-muted">
-                    <?php echo h($message['name']); ?>, <a href="mailto:<?php echo h($message['email']); ?>"><?php echo h($message['email']); ?></a>,
-                    <?php echo date('M j, Y g:i A', strtotime($message['created_at'])); ?>
-                </h6>
-                <p class="card-text"><?php echo nl2br(h($message['message'])); ?></p>
-                <?php if (!$message['is_read']): ?>
-                    <form method="post">
-                        <?php echo csrf_field(); ?>
-                        <input type="hidden" name="id" value="<?php echo $message['id']; ?>">
-                        <button class="btn btn-sm btn-outline-primary">Mark as read</button>
-                    </form>
-                <?php endif; ?>
-            </div>
-        </div>
-    <?php endwhile; ?>
-</div>
-
-<?php include 'admin_footer.php'; ?>
+<div class="band tight"><div class="in">
+<?php include 'tabs.php'; ?>
+<?php if ($messages): ?><ul class="items"><?php foreach ($messages as $m): ?><li><div><h3><?= h($m['subject']) ?> <?= $m['is_read'] ? '' : '<span class="tag wait">New</span>' ?></h3><p class="mute"><?= h($m['name']) ?>, <a href="mailto:<?= h($m['email']) ?>?subject=<?= rawurlencode('Re: ' . $m['subject']) ?>"><?= h($m['email']) ?></a>, <?= date('j M Y, g:i a', strtotime($m['created_at'])) ?></p><p class="quote"><?= nl2br(h($m['message'])) ?></p></div>
+<form action="action.php" method="post"><?= csrf_field() ?><input type="hidden" name="id" value="<?= $m['id'] ?>"><button class="btn line sm" name="do" value="<?= $m['is_read'] ? 'unread' : 'read' ?>"><?= $m['is_read'] ? 'Mark as new' : 'Mark as read' ?></button></form></li><?php endforeach; ?></ul>
+<?php else: ?><p class="mute">No messages yet.</p><?php endif; ?>
+</div></div>
+<?php page_end();

@@ -1,50 +1,19 @@
-<?php 
-include 'admin_header.php'; 
-
-// Fetch all properties with their owner's name
-$sql = "SELECT p.*, u.name as owner_name FROM properties p JOIN users u ON p.owner_id = u.id ORDER BY p.created_at DESC";
-$listings = $conn->query($sql);
+<?php
+require '../config/db.php';
+require_role('admin');
+$status = in_array($_GET['status'] ?? '', ['listed', 'occupied', 'unlisted'], true) ? $_GET['status'] : '';
+$q = is_string($_GET['q'] ?? null) ? trim($_GET['q']) : '';
+$homes = query("SELECT p.*, u.name AS owner_name FROM properties p JOIN users u ON u.id = p.owner_id WHERE (? = '' OR p.status = ?) AND CONCAT_WS(' ', p.title, p.address, u.name) LIKE ? ORDER BY p.created_at DESC, p.id DESC LIMIT 200", 'sss', $status, $status, "%$q%")->fetch_all(MYSQLI_ASSOC);
+page_start('Homes');
+page_head('Homes');
 ?>
-
-<div class="container my-5">
-    <div class="d-flex justify-content-between align-items-center mb-4">
-        <h2>Manage Listings</h2>
-    </div>
-    
-    <div class="table-responsive">
-    <table class="table table-striped table-hover">
-        <thead class="table-dark">
-            <tr>
-                <th>Image</th>
-                <th>Title</th>
-                <th>Owner</th>
-                <th>Price</th>
-                <th>Listed On</th>
-                <th>Actions</th>
-            </tr>
-        </thead>
-        <tbody>
-            <?php while($listing = $listings->fetch_assoc()): ?>
-                <tr>
-                    <td><img src="<?php echo h((str_starts_with($listing['image_url'], 'uploads/') ? '../' : '') . $listing['image_url']); ?>" alt="" width="100" class="rounded"></td>
-                    <td><?php echo htmlspecialchars($listing['title']); ?></td>
-                    <td><?php echo htmlspecialchars($listing['owner_name']); ?></td>
-                    <td>৳<?php echo number_format($listing['price']); ?>/mo</td>
-                    <td><?php echo date('M j, Y', strtotime($listing['created_at'])); ?></td>
-                    <td>
-                        <a href="../property_details.php?id=<?php echo $listing['id']; ?>" target="_blank" class="btn btn-sm btn-info">View</a>
-                        <form action="../delete_property.php" method="POST" class="d-inline"
-                            onsubmit="return confirm('ADMIN ACTION: permanently delete this listing with its applications, messages and reviews?');">
-                            <?php echo csrf_field(); ?>
-                            <input type="hidden" name="id" value="<?php echo $listing['id']; ?>">
-                            <button class="btn btn-sm btn-danger">Delete</button>
-                        </form>
-                    </td>
-                </tr>
-            <?php endwhile; ?>
-        </tbody>
-    </table>
-    </div>
-</div>
-
-<?php include 'admin_footer.php'; ?>
+<div class="band tight"><div class="in">
+<?php include 'tabs.php'; ?>
+<form class="row look"><input type="search" name="q" value="<?= h($q) ?>" placeholder="Title, address or owner" aria-label="Search"><select name="status" aria-label="Status"><?= options(['' => 'Every status', 'listed' => 'Listed', 'occupied' => 'Rented', 'unlisted' => 'Hidden'], $status) ?></select><button class="btn">Search</button></form>
+<?php if ($homes): ?><ul class="items"><?php foreach ($homes as $home): ?>
+<li><div class="with"><img class="pic" src="<?= pic($home['image_url'], 300) ?>" alt="" loading="lazy"><div><h3><a href="../property_details.php?id=<?= $home['id'] ?>"><?= h($home['title']) ?></a></h3><p><?= taka($home['price']) ?> a month, by <?= h($home['owner_name']) ?>, <?= date('j M Y', strtotime($home['created_at'])) ?></p><p style="margin-top:8px"><?= status_tag($home['status']) ?></p></div></div>
+<div class="row"><form action="action.php" method="post"><?= csrf_field() ?><input type="hidden" name="id" value="<?= $home['id'] ?>"><button class="btn line sm" name="do" value="<?= $home['status'] === 'unlisted' ? 'show_home' : 'hide_home' ?>"><?= $home['status'] === 'unlisted' ? 'Show' : 'Hide' ?></button></form>
+<form action="../delete_property.php" method="post" data-confirm="This deletes the home with its photos, visits, applications, messages and reviews. It cannot be undone."><?= csrf_field() ?><input type="hidden" name="id" value="<?= $home['id'] ?>"><button class="btn no sm">Delete</button></form></div></li>
+<?php endforeach; ?></ul><?php else: ?><p class="mute">No home matches.</p><?php endif; ?>
+</div></div>
+<?php page_end();

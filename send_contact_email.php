@@ -9,7 +9,7 @@ $subject = post('subject');
 $message = post('message');
 
 if ($name === '' || !filter_var($email, FILTER_VALIDATE_EMAIL) || $subject === '' || $message === '') {
-    flash('Please fill out all fields correctly.', 'danger');
+    flash('Please fill in every field with a valid email.', 'danger');
     redirect('contact.php');
 }
 
@@ -17,5 +17,5 @@ query(
     "INSERT INTO contact_messages (name, email, subject, message) VALUES (?, ?, ?, ?)", 'ssss',
     mb_substr($name, 0, 100), $email, mb_substr($subject, 0, 255), $message
 );
-flash('Thank you for contacting us! We will get back to you shortly.');
+flash('Thank you. Your message is with us and we will answer by email.');
 redirect('contact.php');
