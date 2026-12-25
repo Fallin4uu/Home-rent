@@ -9,7 +9,10 @@ document.addEventListener('DOMContentLoaded', function() {
             fetch('toggle_favorite.php', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-                body: 'property_id=' + propertyId
+                body: new URLSearchParams({
+                    property_id: propertyId,
+                    csrf: document.querySelector('meta[name="csrf"]').content
+                })
             })
             .then(response => response.json())
             .then(data => {

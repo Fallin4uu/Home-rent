@@ -7,20 +7,22 @@ $success_message = '';
 
 if ($_SERVER["REQUEST_METHOD"] == "POST") {
     // Sanitize inputs
-    $name = trim($_POST['name']);
-    $email = trim($_POST['email']);
-    $phone = trim($_POST['phone']);
-    $nid = trim($_POST['nid']);
-    $user_type = trim($_POST['user_type']);
-    $password = $_POST['password'];
-    $confirm_password = $_POST['confirm_password'];
+    $name = post('name');
+    $email = post('email');
+    $phone = post('phone');
+    $nid = post('nid');
+    $user_type = post('user_type');
+    $password = (string) ($_POST['password'] ?? '');
+    $confirm_password = (string) ($_POST['confirm_password'] ?? '');
 
     // Validations
     if (empty($name)) $errors[] = "Name is required.";
     if (empty($email) || !filter_var($email, FILTER_VALIDATE_EMAIL)) $errors[] = "A valid email is required.";
     if (empty($phone)) $errors[] = "Phone number is required.";
     if (empty($nid)) $errors[] = "NID is required.";
-    if (empty($user_type)) $errors[] = "Please select user type.";
+    // Only these two can be chosen here. Without this check anyone could register as an admin.
+    if (!in_array($user_type, ['renter', 'owner'], true)) $errors[] = "Please select user type.";
+    if (!csrf_ok()) $errors[] = "Your session expired. Please try again.";
     if (empty($password) || strlen($password) < 6) $errors[] = "Password must be at least 6 characters long.";
     if ($password !== $confirm_password) $errors[] = "Passwords do not match.";
 
@@ -76,21 +78,22 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                         <div class="alert alert-success"><?php echo $success_message; ?></div>
                     <?php else: ?>
                         <form action="signup.php" method="post">
+                            <?php echo csrf_field(); ?>
                             <div class="mb-3">
                                 <label for="name" class="form-label">Full Name</label>
-                                <input type="text" class="form-control" id="name" name="name" required>
+                                <input type="text" class="form-control" id="name" name="name" value="<?php echo h($name ?? ''); ?>" required>
                             </div>
                             <div class="mb-3">
                                 <label for="email" class="form-label">Email Address</label>
-                                <input type="email" class="form-control" id="email" name="email" required>
+                                <input type="email" class="form-control" id="email" name="email" value="<?php echo h($email ?? ''); ?>" required>
                             </div>
                             <div class="mb-3">
                                 <label for="phone" class="form-label">Phone Number</label>
-                                <input type="tel" class="form-control" id="phone" name="phone" required>
+                                <input type="tel" class="form-control" id="phone" name="phone" value="<?php echo h($phone ?? ''); ?>" required>
                             </div>
                             <div class="mb-3">
                                 <label for="nid" class="form-label">NID Number</label>
-                                <input type="text" class="form-control" id="nid" name="nid" required>
+                                <input type="text" class="form-control" id="nid" name="nid" value="<?php echo h($nid ?? ''); ?>" required>
                                 <div id="nid_status" class="form-text mt-1"></div>
                             </div>
                              <div class="mb-3">
@@ -100,7 +103,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                                     <label class="form-check-label" for="type_renter">Renter</label>
                                 </div>
                                 <div class="form-check">
-                                    <input class="form-check-input" type="radio" name="user_type" id="type_owner" value="owner">
+                                    <input class="form-check-input" type="radio" name="user_type" id="type_owner" value="owner" <?php echo ($user_type ?? '') === 'owner' ? 'checked' : ''; ?>>
                                     <label class="form-check-label" for="type_owner">Property Owner</label>
                                 </div>
                             </div>

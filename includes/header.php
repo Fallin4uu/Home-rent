@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
   <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="public/css/style.css">
+  <meta name="csrf" content="<?php echo csrf_token(); ?>">
 </head>
 
 <body>
@@ -36,20 +37,8 @@
                 Welcome, <?php echo htmlspecialchars($_SESSION['name']); ?>
               </a>
               <ul class="dropdown-menu">
-                
-                <li><a class="dropdown-item" href="dashboard_<?php echo($_SESSION["user_type"])?>.php">Dashboard</a></li>
+                <li><a class="dropdown-item" href="<?php echo has_role('admin') ? 'admin/index.php' : 'dashboard_' . $_SESSION['user_type'] . '.php'; ?>">Dashboard</a></li>
                 <li><a class="dropdown-item" href="message.php">My Messages</a></li>
-                <li>
-                  <?php
-                  if (isset($_SESSION['owner'])):?>
-                    <a class="dropdown-item" href= "submit_renter_rating.php">Rate & Review</a>
-                  <?php else:?>
-                    <a class="dropdown-item" href ="submit_review.php">Rate & Review</a>
-                </li>
-                <?php endif;?>
-                <li>
-                  <hr class="dropdown-divider">
-                </li>
                 <li>
                   <hr class="dropdown-divider">
                 </li>
@@ -64,3 +53,4 @@
       </div>
     </div>
   </nav>
+  <?php show_flash(); ?>

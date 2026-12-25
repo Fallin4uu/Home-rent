@@ -11,12 +11,12 @@ $params = [];
 $types = '';
 $conditions = [];
 
-$sql = "SELECT * FROM properties WHERE 1=1";
+$sql = "SELECT * FROM properties WHERE status = 'listed'";
 
 if (!empty($location)) {
-    $conditions[] = "city LIKE ?";
-    $params[] = "%" . $location . "%";
-    $types .= 's';
+    $conditions[] = "(city LIKE ? OR address LIKE ?)";
+    array_push($params, "%$location%", "%$location%");
+    $types .= 'ss';
 }
 
 if ($bedrooms > 0) {
@@ -49,6 +49,8 @@ if (!empty($conditions)) {
     $sql .= " AND " . implode(" AND ", $conditions);
 }
 
+$sql .= " ORDER BY created_at DESC";
+
 $stmt = $conn->prepare($sql);
 
 if (!empty($params)) {
@@ -61,30 +63,7 @@ $output = '';
 
 if ($result->num_rows > 0) {
     while ($row = $result->fetch_assoc()) {
-        // This is the same HTML card output as before
-        $output .= '
-          <div class="col">
-            <div class="listing-card">
-              <img src="' . htmlspecialchars($row['image_url']) . '" class="card-img-top" alt="' . htmlspecialchars($row['title']) . '">
-              <button class="btn btn-light btn-favorite" data-property-id="' . $row['id'] . '" style="position: absolute; top: 10px; right: 10px;">
-                <i class="bi bi-heart"></i>
-                </button>
-              <div class="card-body">
-                <h5 class="card-title">' . htmlspecialchars($row['title']) . '</h5>
-                <p class="card-text text-muted"><i class="bi bi-geo-alt-fill"></i> ' . htmlspecialchars($row['address']) . '</p>
-                <div class="d-flex justify-content-between align-items-center">
-                  <p class="price mb-0">৳' . number_format($row['price']) . '/mo</p>
-                  <a href="property_details.php?id=' . $row['id'] . '" class="btn btn-sm btn-outline-primary">Details</a>
-                </div>
-                <hr>
-                <div class="features">
-                  <span><i class="bi bi-heptagon-fill"></i> ' . $row['bedrooms'] . ' Beds</span>
-                  <span><i class="bi bi-heptagon-fill"></i> ' . $row['bathrooms'] . ' Baths</span>
-                  <span><i class="bi bi-heptagon-fill"></i> ' . $row['area_sqft'] . ' sqft</span>
-                </div>
-              </div>
-            </div>
-          </div>';
+        $output .= property_card($row);
     }
 } else {
     $output = "<div class='col-12'><div class='alert alert-warning text-center'>No properties found matching your criteria.</div></div>";

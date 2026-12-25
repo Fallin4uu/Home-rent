@@ -11,6 +11,7 @@ $listings = $conn->query($sql);
         <h2>Manage Listings</h2>
     </div>
     
+    <div class="table-responsive">
     <table class="table table-striped table-hover">
         <thead class="table-dark">
             <tr>
@@ -25,20 +26,25 @@ $listings = $conn->query($sql);
         <tbody>
             <?php while($listing = $listings->fetch_assoc()): ?>
                 <tr>
-                    <td><img src="../<?php echo htmlspecialchars($listing['image_url']); ?>" width="100" class="rounded"></td>
+                    <td><img src="<?php echo h((str_starts_with($listing['image_url'], 'uploads/') ? '../' : '') . $listing['image_url']); ?>" alt="" width="100" class="rounded"></td>
                     <td><?php echo htmlspecialchars($listing['title']); ?></td>
                     <td><?php echo htmlspecialchars($listing['owner_name']); ?></td>
                     <td>৳<?php echo number_format($listing['price']); ?>/mo</td>
                     <td><?php echo date('M j, Y', strtotime($listing['created_at'])); ?></td>
                     <td>
                         <a href="../property_details.php?id=<?php echo $listing['id']; ?>" target="_blank" class="btn btn-sm btn-info">View</a>
-                        <a href="../delete_property.php?id=<?php echo $listing['id']; ?>" class="btn btn-sm btn-danger" onclick="return confirm('ADMIN ACTION: Are you sure you want to permanently delete this listing? This cannot be undone.');">Delete</a>
+                        <form action="../delete_property.php" method="POST" class="d-inline"
+                            onsubmit="return confirm('ADMIN ACTION: permanently delete this listing with its applications, messages and reviews?');">
+                            <?php echo csrf_field(); ?>
+                            <input type="hidden" name="id" value="<?php echo $listing['id']; ?>">
+                            <button class="btn btn-sm btn-danger">Delete</button>
+                        </form>
                     </td>
                 </tr>
             <?php endwhile; ?>
         </tbody>
     </table>
+    </div>
 </div>
 
-</body>
-</html>
+<?php include 'admin_footer.php'; ?>

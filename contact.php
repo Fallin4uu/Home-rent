@@ -52,18 +52,10 @@
 
         <div class="col-lg-8">
             <h3 class="fw-semibold mb-4">Send Us a Message</h3>
-            <?php
-            // Display success or error messages
-            if (isset($_SESSION['contact_message'])) {
-                $message_type = $_SESSION['contact_status'] === 'success' ? 'success' : 'danger';
-                echo '<div class="alert alert-' . $message_type . '">' . $_SESSION['contact_message'] . '</div>';
-                unset($_SESSION['contact_message']);
-                unset($_SESSION['contact_status']);
-            }
-            ?>
             <div class="card shadow-sm">
                 <div class="card-body p-4">
                     <form action="send_contact_email.php" method="POST">
+                        <?php echo csrf_field(); ?>
                         <div class="row">
                             <div class="col-md-6 mb-3">
                                 <label for="name" class="form-label">Full Name</label>

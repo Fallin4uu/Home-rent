@@ -67,11 +67,11 @@ Start the Apache and MySQL modules.
 3. Create the Database
 Open your web browser and navigate to http://localhost/phpmyadmin/.
 
-Create a new database named homerent_db.
+Go to the Import tab.
 
-Select the homerent_db database and go to the Import tab.
+Click "Choose File" and select the homerent_db.sql file included in this project. It creates the homerent_db database for you.
 
-Click "Choose File" and select the database.sql file included in this project.
+(Already have an older homerent_db? Import upgrade.sql instead.)
 
 Click "Go" to import the tables and sample data.
 
@@ -93,9 +93,19 @@ Password: password123
 
 Admin Account:
 
-To create an admin, go into the users table in phpMyAdmin and manually change a user's user_type from renter or owner to admin.
+Email: admin@demo.com
 
-You can then log in with that user's credentials and access the admin panel at http://localhost/homerent/admin/.
+Password: password123
+
+The admin panel is at http://localhost/homerent/admin/.
+
+Renter Account:
+
+Email: renter@demo.com
+
+Password: password123
+
+These accounts are for local use. Delete them, or change their passwords, before putting the site online.
 
 Future Improvements ✨
 Email Notifications: Integrate a mail library to send automated emails for new messages and application status changes.

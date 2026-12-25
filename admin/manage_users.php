@@ -31,5 +31,4 @@ $users = $conn->query("SELECT id, name, email, user_type, created_at FROM users 
     </table>
 </div>
 
-</body>
-</html>
+<?php include 'admin_footer.php'; ?>

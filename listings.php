@@ -3,7 +3,7 @@ include 'includes/header.php';
 
 // Pagination setup
 $limit = 8; // Properties per page
-$page = isset($_GET['page']) && is_numeric($_GET['page']) ? (int) $_GET['page'] : 1;
+$page = isset($_GET['page']) && is_numeric($_GET['page']) ? max(1, (int) $_GET['page']) : 1;
 $offset = ($page - 1) * $limit;
 
 // Search and filter logic (from GET parameters)
@@ -15,13 +15,13 @@ $max_price = isset($_GET['max_price']) && is_numeric($_GET['max_price']) ? (int)
 $params = [];
 $types = '';
 $conditions = [];
-$sql_base = "FROM properties WHERE 1=1";
+$sql_base = "FROM properties WHERE status = 'listed'";
 
 // Build query conditions based on filters
 if (!empty($location)) {
-    $conditions[] = "city LIKE ?";
-    $params[] = "%" . $location . "%";
-    $types .= 's';
+    $conditions[] = "(city LIKE ? OR address LIKE ?)";
+    array_push($params, "%$location%", "%$location%");
+    $types .= 'ss';
 }
 if ($bedrooms > 0) {
     $conditions[] = "bedrooms >= ?";
@@ -75,7 +75,7 @@ $result = $stmt_properties->get_result();
     <div class="card card-body mb-5 shadow-sm">
         <form action="listings.php" method="GET" class="row g-3 align-items-center">
             <div class="col-md-3">
-                <input type="search" name="location" placeholder="Enter City (e.g., Dhaka)" class="form-control"
+                <input type="search" name="location" placeholder="City or area (e.g., Gulshan)" class="form-control"
                     value="<?php echo htmlspecialchars($location); ?>">
             </div>
             <div class="col-md-2">
@@ -115,22 +115,7 @@ $result = $stmt_properties->get_result();
     <div class="row row-cols-1 row-cols-md-2 row-cols-lg-4 g-4">
         <?php if ($result->num_rows > 0): ?>
             <?php while ($row = $result->fetch_assoc()): ?>
-                <div class="col">
-                    <div class="listing-card">
-                        <img src="<?php echo htmlspecialchars($row['image_url']); ?>" class="card-img-top"
-                            alt="<?php echo htmlspecialchars($row['title']); ?>">
-                        <div class="card-body">
-                            <h5 class="card-title"><?php echo htmlspecialchars($row['title']); ?></h5>
-                            <p class="card-text text-muted"><i class="bi bi-geo-alt-fill"></i>
-                                <?php echo htmlspecialchars($row['address']); ?></p>
-                            <div class="d-flex justify-content-between align-items-center">
-                                <p class="price mb-0">৳<?php echo number_format($row['price']); ?>/mo</p>
-                                <a href="property_details.php?id=<?php echo $row['id']; ?>"
-                                    class="btn btn-sm btn-outline-primary">Details</a>
-                            </div>
-                        </div>
-                    </div>
-                </div>
+                <?php echo property_card($row); ?>
             <?php endwhile; ?>
         <?php else: ?>
             <div class="col-12">

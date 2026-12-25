@@ -20,6 +20,25 @@ SET time_zone = "+00:00";
 --
 -- Database: `homerent_db`
 --
+CREATE DATABASE IF NOT EXISTS `homerent_db` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci;
+USE `homerent_db`;
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `contact_messages`
+--
+
+CREATE TABLE IF NOT EXISTS `contact_messages` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `name` varchar(100) NOT NULL,
+  `email` varchar(255) NOT NULL,
+  `subject` varchar(255) NOT NULL,
+  `message` text NOT NULL,
+  `is_read` tinyint(1) NOT NULL DEFAULT 0,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 -- --------------------------------------------------------
 
@@ -105,8 +124,8 @@ CREATE TABLE `rental_applications` (
 --
 
 INSERT INTO `rental_applications` (`id`, `property_id`, `renter_id`, `owner_id`, `status`, `message`, `created_at`) VALUES
-(1, 1, 2, 1, 'pending', 'Hi, need this', '2025-09-09 02:37:40'),
-(2, 2, 2, 1, 'pending', 'sdasdas', '2025-09-09 02:41:58');
+(1, 1, 2, 1, 'pending', 'Hello, I would like to visit this apartment.', '2025-09-09 02:37:40'),
+(2, 2, 2, 1, 'pending', 'Is this home still available from next month?', '2025-09-09 02:41:58');
 
 -- --------------------------------------------------------
 

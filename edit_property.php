@@ -1,71 +1,43 @@
 <?php
 include 'includes/header.php';
+require_role('owner');
 
-// Security: Ensure user is a logged-in owner
-if (!isset($_SESSION["loggedin"]) || $_SESSION["loggedin"] !== true || $_SESSION["user_type"] !== 'owner') {
-    header("location: login.php");
-    exit;
-}
-
-// 1. Validate property ID from URL
-if (!isset($_GET['id']) || !is_numeric($_GET['id'])) {
-    header("location: dashboard_owner.php");
-    exit;
-}
-
-$property_id = intval($_GET['id']);
-$owner_id = $_SESSION['id'];
+$property_id = (int) ($_GET['id'] ?? 0);
 $errors = [];
 
-// 2. Fetch current property data
-$stmt = $conn->prepare("SELECT * FROM properties WHERE id = ? AND owner_id = ?");
-$stmt->bind_param("ii", $property_id, $owner_id);
-$stmt->execute();
-$result = $stmt->get_result();
-if ($result->num_rows !== 1) {
-    // Security: Property does not exist or does not belong to this owner
-    header("location: dashboard_owner.php");
-    exit;
+// Owners can edit only their own properties
+$property = query("SELECT * FROM properties WHERE id = ? AND owner_id = ?", 'ii', $property_id, $_SESSION['id'])->fetch_assoc();
+if (!$property) {
+    redirect('dashboard_owner.php');
 }
-$property = $result->fetch_assoc();
 $current_image_url = $property['image_url'];
 
-// 3. Handle form submission
 if ($_SERVER["REQUEST_METHOD"] == "POST") {
-    // File Upload Handling (if a new image is provided)
-    $image_url_to_update = $current_image_url;
-    if (isset($_FILES['image']) && $_FILES['image']['error'] == 0) {
-        // ... (Include the same file validation and upload logic from add_property.php) ...
-        $allowed = ['jpg', 'jpeg', 'png', 'gif'];
-        $filename = $_FILES['image']['name'];
-        $filetype = pathinfo($filename, PATHINFO_EXTENSION);
-        if (in_array(strtolower($filetype), $allowed)) {
-            $new_filename = uniqid('', true) . '.' . $filetype;
-            $upload_dir = 'uploads/';
-            if (move_uploaded_file($_FILES['image']['tmp_name'], $upload_dir . $new_filename)) {
-                $image_url_to_update = $upload_dir . $new_filename;
-                // Delete the old image if a new one is successfully uploaded
-                if (!empty($current_image_url) && file_exists($current_image_url)) {
-                    unlink($current_image_url);
-                }
-            }
+    [$property, $errors] = read_property_form();
+    if (!csrf_ok()) {
+        $errors = ['Your session expired. Please try again.'];
+    }
+    $new_image_url = '';
+    if (!$errors) {
+        [$new_image_url, $image_error] = save_property_image('image');
+        if ($image_error) {
+            $errors[] = $image_error;
         }
     }
-    
-    // 4. Update the database
-    $sql = "UPDATE properties SET title = ?, address = ?, city = ?, price = ?, bedrooms = ?, bathrooms = ?, area_sqft = ?, description = ?, furnished = ?, amenities = ?, image_url = ? WHERE id = ? AND owner_id = ?";
-    if ($stmt = $conn->prepare($sql)) {
-        $stmt->bind_param("sssiissssssii", 
-            $_POST['title'], $_POST['address'], $_POST['city'], $_POST['price'], 
-            $_POST['bedrooms'], $_POST['bathrooms'], $_POST['area_sqft'], $_POST['description'], 
-            $_POST['furnished'], $_POST['amenities'], $image_url_to_update, $property_id, $owner_id
+    if (!$errors) {
+        query(
+            "UPDATE properties SET title = ?, address = ?, city = ?, price = ?, bedrooms = ?, bathrooms = ?, area_sqft = ?, description = ?, furnished = ?, amenities = ?, status = ?, image_url = ? WHERE id = ? AND owner_id = ?",
+            'sssdiiisssssii',
+            $property['title'], $property['address'], $property['city'], $property['price'],
+            $property['bedrooms'], $property['bathrooms'], $property['area_sqft'], $property['description'],
+            $property['furnished'], $property['amenities'], $property['status'], $new_image_url ?: $current_image_url,
+            $property_id, $_SESSION['id']
         );
-        if ($stmt->execute()) {
-            header("location: dashboard_owner.php");
-            exit;
-        } else {
-            $errors[] = "Database update failed. Please try again.";
+        if ($new_image_url) {
+            delete_property_image($current_image_url);
         }
+        flash('Your changes were saved.');
+        redirect('dashboard_owner.php');
     }
 }
 ?>
@@ -73,30 +45,25 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
 <div class="container my-5">
     <h2>Edit Property</h2>
     <hr>
-    <?php if(!empty($errors)): ?>
-        <div class="alert alert-danger"><p><?php echo $errors[0]; ?></p></div>
-    <?php endif; ?>
-    
-    <form action="edit_property.php?id=<?php echo $property_id; ?>" method="post" enctype="multipart/form-data">
-        <div class="mb-3">
-            <label for="title" class="form-label">Property Title</label>
-            <input type="text" name="title" id="title" class="form-control" value="<?php echo htmlspecialchars($property['title']); ?>" required>
+    <?php if ($errors): ?>
+        <div class="alert alert-danger">
+            <?php foreach ($errors as $error): ?>
+                <p class="mb-0"><?php echo h($error); ?></p>
+            <?php endforeach; ?>
         </div>
-        
+    <?php endif; ?>
+
+    <form action="edit_property.php?id=<?php echo $property_id; ?>" method="post" enctype="multipart/form-data">
+        <?php echo csrf_field(); ?>
+        <?php include 'includes/property_form.php'; ?>
         <div class="mb-3">
             <label class="form-label">Current Image</label><br>
-            <img src="<?php echo htmlspecialchars($current_image_url); ?>" width="200" class="rounded mb-2">
+            <img src="<?php echo h($current_image_url); ?>" width="200" class="rounded mb-2" alt="Current photo">
             <br>
             <label for="image" class="form-label">Upload New Image (Optional)</label>
-            <input type="file" name="image" id="image" class="form-control">
+            <input type="file" name="image" id="image" class="form-control" accept="image/jpeg,image/png,image/gif">
             <small class="form-text text-muted">Only upload a new image if you want to replace the current one.</small>
         </div>
-        
-        <div class="mb-3">
-            <label for="description" class="form-label">Description</label>
-            <textarea name="description" id="description" class="form-control" rows="5"><?php echo htmlspecialchars($property['description']); ?></textarea>
-        </div>
-
         <button type="submit" class="btn btn-primary">Save Changes</button>
         <a href="dashboard_owner.php" class="btn btn-secondary">Cancel</a>
     </form>
