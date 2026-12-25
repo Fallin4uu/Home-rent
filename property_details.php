@@ -28,6 +28,17 @@ if ($result->num_rows === 0) {
 }
 $property = $result->fetch_assoc();
 
+// Hidden properties are visible only to their owner and to admins
+$is_owner = logged_in() && (int) $property['owner_id'] === (int) $_SESSION['id'];
+if ($property['status'] === 'unlisted' && !$is_owner && !has_role('admin')) {
+    echo "<div class='container my-5'><div class='alert alert-danger'>Sorry, this property could not be found.</div></div>";
+    include 'includes/footer.php';
+    exit;
+}
+$my_application = has_role('renter')
+    ? query("SELECT status FROM rental_applications WHERE property_id = ? AND renter_id = ?", 'ii', $property_id, $_SESSION['id'])->fetch_assoc()
+    : null;
+
 // =================================================================
 // 2. REVIEW SYSTEM LOGIC
 // =================================================================
@@ -73,7 +84,7 @@ if (isset($_SESSION['loggedin']) && $_SESSION['user_type'] === 'renter') {
         <div class="col-md-8">
             <h1 class="fw-bold"><?php echo htmlspecialchars($property['title']); ?></h1>
             <p class="text-muted fs-5"><i class="bi bi-geo-alt-fill"></i>
-                <?php echo htmlspecialchars($property['address']); ?></p>
+                <?php echo htmlspecialchars($property['address'] . ', ' . $property['city']); ?></p>
         </div>
         <div class="col-md-4 text-md-end">
             <h2 class="price text-primary">৳<?php echo number_format($property['price']); ?>/mo</h2>
@@ -91,7 +102,7 @@ if (isset($_SESSION['loggedin']) && $_SESSION['user_type'] === 'renter') {
     </div>
 
     <!-- Two-Column Layout for Details and Actions -->
-    <div class="row gx-5">
+    <div class="row gx-4 gx-lg-5">
         <!-- Left Column: Details, Description, Reviews -->
         <div class="col-md-8">
             <h3 class="fw-semibold">Property Details</h3>
@@ -99,6 +110,7 @@ if (isset($_SESSION['loggedin']) && $_SESSION['user_type'] === 'renter') {
                 <span class="me-4"><i class="bi bi-rulers"></i> <?php echo $property['area_sqft']; ?> sqft</span>
                 <span class="me-4"><i class="bi bi-door-open"></i> <?php echo $property['bedrooms']; ?> Bedrooms</span>
                 <span class="me-4"><i class="bi bi-droplet"></i> <?php echo $property['bathrooms']; ?> Bathrooms</span>
+                <span class="me-4"><i class="bi bi-lamp"></i> <?php echo h(ucfirst($property['furnished'])); ?></span>
             </div>
             <hr>
 
@@ -141,6 +153,7 @@ if (isset($_SESSION['loggedin']) && $_SESSION['user_type'] === 'renter') {
                     <div class="card-body">
                         <h4 class="card-title">Leave a Review</h4>
                         <form action="submit_review.php" method="POST">
+<?php echo csrf_field(); ?>
                             <input type="hidden" name="property_id" value="<?php echo $property_id; ?>">
                             <div class="mb-3">
                                 <label for="rating" class="form-label">Your Rating</label>
@@ -172,14 +185,30 @@ if (isset($_SESSION['loggedin']) && $_SESSION['user_type'] === 'renter') {
                     <h5 class="card-title">Interested in this property?</h5>
                     <p><strong>Owner:</strong> <?php echo htmlspecialchars($property['owner_name']); ?></p>
 
-                    <?php if (isset($_SESSION['loggedin']) && $_SESSION['loggedin'] === true && $_SESSION['user_type'] === 'renter'): ?>
+                    <?php if ($my_application): ?>
+                        <div class="alert alert-info">Your application is <strong><?php echo h($my_application['status']); ?></strong>.</div>
+                    <?php elseif ($property['status'] !== 'listed'): ?>
+                        <div class="alert alert-warning">This property is not available right now.</div>
+                    <?php elseif (has_role('renter')): ?>
                         <button class="btn btn-primary w-100" data-bs-toggle="modal" data-bs-target="#applyModal">
                             Apply Now
                         </button>
-                    <?php elseif (isset($_SESSION['loggedin']) && $_SESSION['user_type'] === 'owner'): ?>
-                        <div class="alert alert-light">You are viewing this as a property owner.</div>
+                    <?php elseif (logged_in()): ?>
+                        <div class="alert alert-light"><?php echo $is_owner ? 'This is your property.' : 'Only renter accounts can apply.'; ?></div>
                     <?php else: ?>
                         <div class="alert alert-info">Please <a href="login.php">login as a renter</a> to apply.</div>
+                    <?php endif; ?>
+
+                    <?php if (has_role('renter')): ?>
+                        <hr>
+                        <form action="send_message.php" method="POST" class="text-start">
+                            <?php echo csrf_field(); ?>
+                            <input type="hidden" name="property_id" value="<?php echo $property['id']; ?>">
+                            <input type="hidden" name="receiver_id" value="<?php echo $property['owner_id']; ?>">
+                            <label for="owner_message" class="form-label">Ask the owner a question</label>
+                            <textarea name="message" id="owner_message" class="form-control mb-2" rows="3" required></textarea>
+                            <button type="submit" class="btn btn-outline-primary w-100">Send Message</button>
+                        </form>
                     <?php endif; ?>
                 </div>
             </div>
@@ -196,12 +225,12 @@ if (isset($_SESSION['loggedin']) && $_SESSION['user_type'] === 'renter') {
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <form action="submit_application.php" method="POST">
+<?php echo csrf_field(); ?>
                 <div class="modal-body">
                     <input type="hidden" name="property_id" value="<?php echo $property['id']; ?>">
-                    <input type="hidden" name="owner_id" value="<?php echo $property['owner_id']; ?>">
                     <div class="mb-3">
                         <label for="message" class="form-label">Message to the Owner</label>
-                        <textarea name="message" class="form-control" rows="5"
+                        <textarea name="message" id="message" class="form-control" rows="5"
                             placeholder="Introduce yourself and explain why you're a great fit for this property."
                             required></textarea>
                     </div>

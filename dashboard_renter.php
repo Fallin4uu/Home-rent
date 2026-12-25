@@ -68,6 +68,9 @@ $favorites = $stmt_favorites->get_result();
                                     <td><?php echo date('F j, Y', strtotime($app['created_at'])); ?></td>
                                     <td><span
                                             class="badge bg-<?php echo $status_badge; ?> fs-6"><?php echo ucfirst($app['status']); ?></span>
+                                        <?php if ($app['status'] == 'approved'): ?>
+                                            <a class="btn btn-sm btn-link" href="property_details.php?id=<?php echo $app['property_id']; ?>">Write a review</a>
+                                        <?php endif; ?>
                                     </td>
                                 </tr>
                             <?php endwhile; ?>

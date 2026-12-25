@@ -57,6 +57,7 @@ if (isset($_GET['property_id']) && isset($_GET['user_id'])) {
     $stmt_messages->bind_param("iiiii", $active_property_id, $current_user_id, $active_user_id, $active_user_id, $current_user_id);
     $stmt_messages->execute();
     $messages = $stmt_messages->get_result();
+    $active_title = query("SELECT title FROM properties WHERE id = ?", 'i', $active_property_id)->fetch_assoc()['title'] ?? 'Property';
 }
 ?>
 
@@ -148,6 +149,20 @@ if (isset($_GET['property_id']) && isset($_GET['user_id'])) {
         padding: 20px;
         border-top: 1px solid var(--border-color);
     }
+    @media (max-width: 768px) {
+        .messages-container {
+            flex-direction: column;
+            height: auto;
+        }
+        .conversation-list {
+            flex: none;
+            max-height: 40vh;
+            border-right: none;
+        }
+        .message-body {
+            max-height: 50vh;
+        }
+    }
 </style>
 
 <div class="container my-5">
@@ -159,7 +174,7 @@ if (isset($_GET['property_id']) && isset($_GET['user_id'])) {
                 <?php while ($convo = $conversations->fetch_assoc()): 
                     $is_active = (isset($active_property_id) && $active_property_id == $convo['property_id'] && $active_user_id == $convo['other_user_id']);
                 ?>
-                    <a href="messages.php?property_id=<?php echo $convo['property_id']; ?>&user_id=<?php echo $convo['other_user_id']; ?>" class="text-decoration-none text-dark">
+                    <a href="message.php?property_id=<?php echo $convo['property_id']; ?>&user_id=<?php echo $convo['other_user_id']; ?>" class="text-decoration-none text-dark">
                         <div class="conversation-item <?php echo $is_active ? 'active' : ''; ?>">
                             <img src="<?php echo htmlspecialchars($convo['property_image']); ?>" alt="Property Image">
                             <div class="details">
@@ -184,8 +199,7 @@ if (isset($_GET['property_id']) && isset($_GET['user_id'])) {
         <div class="message-view">
             <?php if (isset($active_property_id) && $messages): ?>
                 <div class="message-header">
-                    Conversation about "<?php echo htmlspecialchars($messages->fetch_assoc()['title'] ?? 'Property'); ?>"
-                    <?php $messages->data_seek(0); // Reset pointer ?>
+                    Conversation about "<?php echo h($active_title); ?>"
                 </div>
                 <div class="message-body">
                     <?php while ($msg = $messages->fetch_assoc()): ?>
@@ -197,6 +211,7 @@ if (isset($_GET['property_id']) && isset($_GET['user_id'])) {
                 </div>
                 <div class="message-reply-form">
                     <form action="send_message.php" method="POST">
+                        <?php echo csrf_field(); ?>
                         <input type="hidden" name="source" value="messages_page"> 
                         <input type="hidden" name="property_id" value="<?php echo $active_property_id; ?>">
                         <input type="hidden" name="receiver_id" value="<?php echo $active_user_id; ?>">
