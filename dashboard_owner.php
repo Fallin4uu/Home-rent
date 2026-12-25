@@ -1,224 +1,54 @@
 <?php
-include 'includes/header.php';
+require 'config/db.php';
+require_role('owner');
+$me = $_SESSION['id'];
+$applications = query("SELECT a.*, p.title, p.price, u.name, u.email, u.phone, (SELECT AVG(rating) FROM renter_ratings WHERE renter_id = a.renter_id) AS average, rr.rating AS my_rating
+    FROM rental_applications a JOIN properties p ON p.id = a.property_id JOIN users u ON u.id = a.renter_id
+    LEFT JOIN renter_ratings rr ON rr.renter_id = a.renter_id AND rr.property_id = a.property_id AND rr.owner_id = a.owner_id
+    WHERE a.owner_id = ? ORDER BY a.status = 'pending' DESC, a.created_at DESC LIMIT 100", 'i', $me)->fetch_all(MYSQLI_ASSOC);
+$visits = query("SELECT v.*, p.title, u.name, u.phone FROM viewings v JOIN properties p ON p.id = v.property_id JOIN users u ON u.id = v.renter_id
+    WHERE p.owner_id = ? AND v.visit_at > NOW() - INTERVAL 1 DAY AND v.status IN ('pending', 'confirmed') ORDER BY v.visit_at LIMIT 100", 'i', $me)->fetch_all(MYSQLI_ASSOC);
+$homes = query("SELECT p.*, (SELECT COUNT(*) FROM favorites WHERE property_id = p.id) AS saves FROM properties p WHERE p.owner_id = ? ORDER BY p.created_at DESC, p.id DESC", 'i', $me)->fetch_all(MYSQLI_ASSOC);
+$waiting = fn(array $rows): int => count(array_filter($rows, fn($r) => $r['status'] === 'pending'));
+$rented = array_filter($homes, fn($home) => $home['status'] === 'occupied');
 
-// Security: Ensure user is a logged-in owner
-if (!isset($_SESSION["loggedin"]) || $_SESSION["loggedin"] !== true || $_SESSION["user_type"] !== 'owner') {
-    header("location: login.php");
-    exit;
-}
-
-$owner_id = $_SESSION['id'];
-
-// --- DYNAMIC DATA FETCHING ---
-// 1. Stats
-$total_properties = $conn->query("SELECT COUNT(*) as count FROM properties WHERE owner_id = $owner_id")->fetch_assoc()['count'];
-$pending_applications = $conn->query("SELECT COUNT(*) as count FROM rental_applications WHERE owner_id = $owner_id AND status = 'pending'")->fetch_assoc()['count'];
-$unread_messages = $conn->query("SELECT COUNT(*) as count FROM messages WHERE receiver_id = $owner_id AND is_read = 0")->fetch_assoc()['count'];
-
-// Fetch All Recent Applications (Pending and Approved)
-$sql_applications = "
-    SELECT 
-        ra.*, 
-        p.title as property_title, 
-        u.name as renter_name,
-        u.email as renter_email,
-        u.phone as renter_phone,
-        (SELECT AVG(rating) FROM renter_ratings WHERE renter_id = ra.renter_id) as renter_average,
-        rr.rating as existing_rating
-    FROM rental_applications ra
-    JOIN properties p ON ra.property_id = p.id
-    JOIN users u ON ra.renter_id = u.id
-    LEFT JOIN renter_ratings rr ON rr.renter_id = ra.renter_id AND rr.property_id = ra.property_id AND rr.owner_id = ra.owner_id
-    WHERE ra.owner_id = ?
-    ORDER BY ra.status = 'pending' DESC, ra.created_at DESC
-    LIMIT 50
-";
-$stmt_applications = $conn->prepare($sql_applications);
-$stmt_applications->bind_param("i", $owner_id);
-$stmt_applications->execute();
-$applications = $stmt_applications->get_result();
-
-// 3. Fetch all properties
-$sql_properties = "SELECT * FROM properties WHERE owner_id = ? ORDER BY created_at DESC";
-$stmt_properties = $conn->prepare($sql_properties);
-$stmt_properties->bind_param("i", $owner_id);
-$stmt_properties->execute();
-$properties = $stmt_properties->get_result();
+page_start('Dashboard');
+page_head('Hello, ' . strtok($_SESSION['name'], ' '), '', '<div class="row"><a class="btn" href="add_property.php">' . icon('plus') . 'Add a home</a></div>');
 ?>
+<div class="band tight"><div class="in stack-l">
+<ul class="nums">
+<li><b><?= $waiting($applications) ?></b><span>applications to answer</span></li>
+<li><b><?= $waiting($visits) ?></b><span>visits to confirm</span></li>
+<li><b><?= count($rented) ?> of <?= count($homes) ?></b><span>homes rented</span></li>
+<li><b><?= taka(array_sum(array_column($rented, 'price'))) ?></b><span>rent a month</span></li>
+</ul>
 
-<div class="container my-5">
-    <div class="d-flex justify-content-between align-items-center mb-4">
-        <h1>Owner Dashboard</h1>
-        <a href="add_property.php" class="btn btn-primary btn-lg">
-            <i class="bi bi-plus-circle-fill me-2"></i>Add New Property
-        </a>
-    </div>
+<section><h2 style="margin-bottom:32px">Applications</h2>
+<?php if ($applications): ?><ul class="items"><?php foreach ($applications as $a): ?>
+<li><div class="with" style="align-items:start"><span class="face"><?= initials($a['name']) ?></span><div><h3><?= h($a['name']) ?></h3>
+<p>For <a href="property_details.php?id=<?= $a['property_id'] ?>"><?= h($a['title']) ?></a>, <?= date('j F', strtotime($a['created_at'])) ?>. <?= $a['average'] ? stars($a['average']) : '<span class="mute">Not rated yet.</span>' ?></p>
+<?php if ($a['message']): ?><p class="quote"><?= nl2br(h($a['message'])) ?></p><?php endif; ?>
+<p class="small" style="margin-top:10px"><a href="tel:<?= h($a['phone']) ?>"><?= h($a['phone']) ?></a>, <a href="mailto:<?= h($a['email']) ?>"><?= h($a['email']) ?></a></p></div></div>
+<div class="row"><a class="btn line sm" href="message.php?property_id=<?= $a['property_id'] ?>&amp;user_id=<?= $a['renter_id'] ?>">Message</a>
+<?php if ($a['status'] === 'pending'): ?><form class="row" action="update_application.php" method="post"><?= csrf_field() ?><input type="hidden" name="application_id" value="<?= $a['id'] ?>"><button class="btn no sm" name="action" value="reject" data-confirm="<?= h($a['name']) ?> will see that you turned them down.">Reject</button><button class="btn act sm" name="action" value="approve" data-confirm="The home will be marked as rented and leave the search.">Approve</button></form>
+<?php else: ?><?= status_tag($a['status']) ?><?php endif; ?>
+<?php if ($a['status'] === 'approved'): ?><?php if ($a['my_rating']): ?><?= stars($a['my_rating']) ?><?php else: ?><button class="btn sm" type="button" data-open="rate-<?= $a['id'] ?>">Rate tenant</button>
+<dialog id="rate-<?= $a['id'] ?>"><form action="submit_renter_rating.php" method="post"><?= csrf_field() ?><h2>How was <?= h($a['name']) ?>?</h2><p>Other owners see the average when this renter applies.</p><input type="hidden" name="renter_id" value="<?= $a['renter_id'] ?>"><input type="hidden" name="property_id" value="<?= $a['property_id'] ?>"><?= star_input("r{$a['id']}-") ?><div class="row"><button class="btn act">Save rating</button><button type="button" class="btn line" data-close>Not now</button></div></form></dialog><?php endif; ?><?php endif; ?></div></li>
+<?php endforeach; ?></ul>
+<?php else: ?><p class="mute">Applications appear here with the renter's note, phone and rating.</p><?php endif; ?></section>
 
-    <div class="row g-4 mb-5">
-        <div class="col-md-4">
-            <div class="card text-center p-3 shadow-sm">
-                <div class="card-body">
-                    <h5 class="card-title"><i class="bi bi-building me-2"></i>Total Properties</h5>
-                    <p class="card-text display-4 fw-bold"><?php echo $total_properties; ?></p>
-                </div>
-            </div>
-        </div>
-        <div class="col-md-4">
-            <div class="card text-center p-3 shadow-sm">
-                <div class="card-body">
-                    <h5 class="card-title"><i class="bi bi-file-earmark-text me-2"></i>Pending Applications</h5>
-                    <p class="card-text display-4 fw-bold text-warning"><?php echo $pending_applications; ?></p>
-                </div>
-            </div>
-        </div>
-        <div class="col-md-4">
-            <div class="card text-center p-3 shadow-sm">
-                <div class="card-body">
-                    <h5 class="card-title"><i class="bi bi-envelope-exclamation me-2"></i>Unread Messages</h5>
-                    <p class="card-text display-4 fw-bold text-danger"><?php echo $unread_messages; ?></p>
-                </div>
-            </div>
-        </div>
-    </div>
+<section><h2 style="margin-bottom:32px">Visits</h2>
+<?php if ($visits): ?><ul class="items"><?php foreach ($visits as $v): ?>
+<li><div class="with"><span class="date"><b><?= date('j', strtotime($v['visit_at'])) ?></b><?= date('M', strtotime($v['visit_at'])) ?></span><div><h3><?= date('l, g a', strtotime($v['visit_at'])) ?></h3><p><?= h($v['name']) ?> (<a href="tel:<?= h($v['phone']) ?>"><?= h($v['phone']) ?></a>) wants to see <?= h($v['title']) ?></p></div></div>
+<div class="row"><a class="btn line sm" href="message.php?property_id=<?= $v['property_id'] ?>&amp;user_id=<?= $v['renter_id'] ?>">Message</a><form class="row" action="update_viewing.php" method="post"><?= csrf_field() ?><input type="hidden" name="id" value="<?= $v['id'] ?>"><?php if ($v['status'] === 'pending'): ?><button class="btn no sm" name="action" value="decline">Decline</button><button class="btn act sm" name="action" value="confirm">Confirm</button><?php else: ?><?= status_tag('confirmed') ?><button class="btn no sm" name="action" value="decline" data-confirm="<?= h($v['name']) ?> will see that the visit is off.">Call off</button><?php endif; ?></form></div></li>
+<?php endforeach; ?></ul>
+<?php else: ?><p class="mute">Nobody has asked for a visit yet.</p><?php endif; ?></section>
 
-    <h3 class="mb-3">Rental Applications</h3>
-    <div class="card shadow-sm mb-5">
-        <div class="card-body">
-            <?php if ($applications->num_rows > 0): ?>
-                <ul class="list-group list-group-flush">
-                    <?php while ($app = $applications->fetch_assoc()):
-                        // Determine status badge color
-                        $status_badge = 'secondary';
-                        if ($app['status'] == 'approved')
-                            $status_badge = 'success';
-                        if ($app['status'] == 'rejected')
-                            $status_badge = 'danger';
-                        ?>
-                        <li class="list-group-item d-flex justify-content-between align-items-center">
-                            <div>
-                                <strong><?php echo h($app['renter_name']); ?></strong> applied for
-                                <a href="property_details.php?id=<?php echo $app['property_id']; ?>"><?php echo h($app['property_title']); ?></a>
-                                <span class="badge bg-<?php echo $status_badge; ?>"><?php echo $app['status']; ?></span>
-                                <div class="text-muted small">
-                                    <a href="mailto:<?php echo h($app['renter_email']); ?>"><?php echo h($app['renter_email']); ?></a>,
-                                    <?php echo h($app['renter_phone']); ?>
-                                    <?php if ($app['renter_average']): ?>, rated <?php echo number_format($app['renter_average'], 1); ?> of 5 by owners<?php endif; ?>
-                                </div>
-                                <?php if ($app['message']): ?><div class="mt-1"><?php echo nl2br(h($app['message'])); ?></div><?php endif; ?>
-                            </div>
-                            <div>
-                                <?php if ($app['status'] == 'pending'): ?>
-                                    <form action="update_application.php" method="POST" class="d-flex gap-2">
-                                        <?php echo csrf_field(); ?>
-                                        <input type="hidden" name="application_id" value="<?php echo $app['id']; ?>">
-                                        <button name="action" value="approve" class="btn btn-sm btn-success">Approve</button>
-                                        <button name="action" value="reject" class="btn btn-sm btn-outline-danger">Reject</button>
-                                    </form>
-                                <?php endif; ?>
-                                <a class="btn btn-sm btn-link" href="message.php?property_id=<?php echo $app['property_id']; ?>&amp;user_id=<?php echo $app['renter_id']; ?>">Message</a>
-                                <?php if ($app['status'] == 'approved'): ?>
-                                    <?php if ($app['existing_rating']): ?>
-                                        <span class="text-warning">Rated:
-                                            <?php echo str_repeat('★', $app['existing_rating']) . str_repeat('☆', 5 - $app['existing_rating']); ?></span>
-                                    <?php else: ?>
-                                        <button class="btn btn-sm btn-outline-warning" data-bs-toggle="modal"
-                                            data-bs-target="#rateRenterModal-<?php echo $app['id']; ?>">
-                                            Rate Renter
-                                        </button>
-                                    <?php endif; ?>
-                                <?php endif; ?>
-                            </div>
-                        </li>
-
-                        <div class="modal fade" id="rateRenterModal-<?php echo $app['id']; ?>" tabindex="-1">
-                            <div class="modal-dialog">
-                                <div class="modal-content">
-                                    <div class="modal-header">
-                                        <h5 class="modal-title">Rate <?php echo htmlspecialchars($app['renter_name']); ?></h5>
-                                        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-                                    </div>
-                                    <form action="submit_renter_rating.php" method="POST">
-                                        <?php echo csrf_field(); ?>
-                                        <div class="modal-body">
-                                            <p>Rate your experience with this renter for their tenancy at
-                                                <strong><?php echo htmlspecialchars($app['property_title']); ?></strong>.</p>
-                                            <input type="hidden" name="renter_id" value="<?php echo $app['renter_id']; ?>">
-                                            <input type="hidden" name="property_id" value="<?php echo $app['property_id']; ?>">
-                                            <label for="rating-<?php echo $app['id']; ?>" class="form-label">Rating</label>
-                                            <select name="rating" id="rating-<?php echo $app['id']; ?>" class="form-select"
-                                                required>
-                                                <option value="">Select a rating</option>
-                                                <option value="5">★★★★★ (Excellent)</option>
-                                                <option value="4">★★★★☆ (Great)</option>
-                                                <option value="3">★★★☆☆ (Good)</option>
-                                                <option value="2">★★☆☆☆ (Fair)</option>
-                                                <option value="1">★☆☆☆☆ (Poor)</option>
-                                            </select>
-                                        </div>
-                                        <div class="modal-footer">
-                                            <button type="submit" class="btn btn-primary">Submit Rating</button>
-                                        </div>
-                                    </form>
-                                </div>
-                            </div>
-                        </div>
-
-                    <?php endwhile; ?>
-                </ul>
-            <?php else: ?>
-                <p class="text-center text-muted mb-0">No applications yet.</p>
-            <?php endif; ?>
-        </div>
-    </div>
-
-    <h3 class="mb-3">My Properties</h3>
-    <div class="card shadow-sm">
-        <div class="card-body">
-            <?php if ($properties->num_rows > 0): ?>
-                <div class="table-responsive">
-                    <table class="table table-hover align-middle">
-                        <thead class="table-light">
-                            <tr>
-                                <th>Property</th>
-                                <th>Status</th>
-                                <th>Price</th>
-                                <th>Actions</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <?php while ($property = $properties->fetch_assoc()): ?>
-                                <tr>
-                                    <td>
-                                        <div class="d-flex align-items-center">
-                                            <img src="<?php echo htmlspecialchars($property['image_url']); ?>" width="80"
-                                                class="rounded me-3">
-                                            <strong><?php echo htmlspecialchars($property['title']); ?></strong>
-                                        </div>
-                                    </td>
-                                    <td><span class="badge bg-<?php echo ['listed' => 'success', 'occupied' => 'primary'][$property['status']] ?? 'secondary'; ?>"><?php echo ucfirst($property['status']); ?></span></td>
-                                    <td>৳<?php echo number_format($property['price']); ?>/mo</td>
-                                    <td>
-                                        <a href="property_details.php?id=<?php echo $property['id']; ?>"
-                                            class="btn btn-sm btn-info" title="View"><i class="bi bi-eye-fill"></i></a>
-                                        <a href="edit_property.php?id=<?php echo $property['id']; ?>"
-                                            class="btn btn-sm btn-warning" title="Edit"><i class="bi bi-pencil-fill"></i></a>
-                                        <form action="delete_property.php" method="POST" class="d-inline"
-                                            onsubmit="return confirm('Delete this property with its applications, messages and reviews? This cannot be undone.');">
-                                            <?php echo csrf_field(); ?>
-                                            <input type="hidden" name="id" value="<?php echo $property['id']; ?>">
-                                            <button class="btn btn-sm btn-danger" title="Delete"><i class="bi bi-trash-fill"></i></button>
-                                        </form>
-                                    </td>
-                                </tr>
-                            <?php endwhile; ?>
-                        </tbody>
-                    </table>
-                </div>
-            <?php else: ?>
-                <div class="alert alert-info mb-0">You have not added any properties yet.</div>
-            <?php endif; ?>
-        </div>
-    </div>
-</div>
-
-<?php include 'includes/footer.php'; ?>
+<section><h2 style="margin-bottom:32px">Your homes</h2>
+<?php if ($homes): ?><ul class="items"><?php foreach ($homes as $home): ?>
+<li><div class="with"><img class="pic" src="<?= pic($home['image_url'], 300) ?>" alt=""><div><h3><a href="property_details.php?id=<?= $home['id'] ?>"><?= h($home['title']) ?></a></h3><p><?= taka($home['price']) ?> a month, <?= h(area_of($home)) ?>. Saved by <?= $home['saves'] ?>.</p><p style="margin-top:8px"><?= status_tag($home['status']) ?></p></div></div>
+<div class="row"><a class="btn line sm" href="edit_property.php?id=<?= $home['id'] ?>">Edit</a><form action="delete_property.php" method="post" data-confirm="This deletes the home with its photos, visits, applications, messages and reviews. It cannot be undone."><?= csrf_field() ?><input type="hidden" name="id" value="<?= $home['id'] ?>"><button class="btn no sm">Delete</button></form></div></li>
+<?php endforeach; ?></ul>
+<?php else: ?><div class="empty"><h3>List your first home</h3><p>You need the address, rent, size and up to 8 photos.</p><a class="btn" href="add_property.php">Add a home</a></div><?php endif; ?></section>
+</div></div>
+<?php page_end();

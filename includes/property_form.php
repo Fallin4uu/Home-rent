@@ -1,59 +1,25 @@
-<?php /* Fields shared by add_property.php and edit_property.php. Needs $property (current values). */ ?>
-<div class="mb-3">
-    <label for="title" class="form-label">Property Title</label>
-    <input type="text" name="title" id="title" class="form-control" maxlength="255" value="<?php echo h($property['title'] ?? ''); ?>" required>
+<?php /* Fields shared by add_property.php and edit_property.php. Needs $property and $photos (id => address). */ ?>
+<?= csrf_field() ?>
+<div class="panel form"><h2>The home</h2>
+<label class="f">Title <input name="title" maxlength="255" value="<?= h($property['title'] ?? '') ?>" placeholder="Bright flat near the lake" required></label>
+<div class="pair"><label class="f">Address <input name="address" maxlength="255" value="<?= h($property['address'] ?? '') ?>" placeholder="House 12, Road 5, Dhanmondi" required><small>End with the area, so people can find it.</small></label>
+<label class="f">City <input name="city" maxlength="100" value="<?= h($property['city'] ?? 'Dhaka') ?>" required></label></div>
+<div class="pair four"><label class="f">Bedrooms <input type="number" name="bedrooms" min="0" max="100" value="<?= h($property['bedrooms'] ?? '') ?>" required></label>
+<label class="f">Bathrooms <input type="number" name="bathrooms" min="0" max="100" value="<?= h($property['bathrooms'] ?? '') ?>" required></label>
+<label class="f">Size in sq ft <input type="number" name="area_sqft" min="0" max="99999" value="<?= h($property['area_sqft'] ?? '') ?>" required></label></div>
+<label class="f">Description <textarea name="description" rows="6" maxlength="10000" placeholder="Light, noise, water, parking, who the neighbours are"><?= h($property['description'] ?? '') ?></textarea></label>
+<label class="f">What it has <input name="amenities" maxlength="255" value="<?= h($property['amenities'] ?? '') ?>" placeholder="Lift, Generator, Gas line, Parking"><small>Separate with commas.</small></label>
 </div>
-<div class="row">
-    <div class="col-md-8 mb-3">
-        <label for="address" class="form-label">Address</label>
-        <input type="text" name="address" id="address" class="form-control" maxlength="255" value="<?php echo h($property['address'] ?? ''); ?>" required>
-    </div>
-    <div class="col-md-4 mb-3">
-        <label for="city" class="form-label">City</label>
-        <input type="text" name="city" id="city" class="form-control" maxlength="100" value="<?php echo h($property['city'] ?? 'Dhaka'); ?>" required>
-    </div>
+<div class="stack-y">
+<div class="panel form"><h2>Rent and status</h2>
+<label class="f">Rent a month in taka <input type="number" name="price" min="1" step="0.01" value="<?= h($property['price'] ?? '') ?>" required></label>
+<label class="f">Furnishing <select name="furnished" required><?= options(FURNISHED, $property['furnished'] ?? '') ?></select></label>
+<label class="f">Status <select name="status" required><?= options(['listed' => 'Listed, everyone can see it', 'occupied' => 'Rented', 'unlisted' => 'Hidden'], $property['status'] ?? '') ?></select></label>
+<label class="f">Free from <input type="date" name="available_from" value="<?= h($property['available_from'] ?? '') ?>"><small>Leave it empty if it is free now.</small></label>
 </div>
-<div class="row">
-    <div class="col-6 col-md-3 mb-3">
-        <label for="price" class="form-label">Price (BDT / month)</label>
-        <input type="number" name="price" id="price" class="form-control" min="1" step="0.01" value="<?php echo h($property['price'] ?? ''); ?>" required>
-    </div>
-    <div class="col-6 col-md-3 mb-3">
-        <label for="bedrooms" class="form-label">Bedrooms</label>
-        <input type="number" name="bedrooms" id="bedrooms" class="form-control" min="0" max="100" value="<?php echo h($property['bedrooms'] ?? ''); ?>" required>
-    </div>
-    <div class="col-6 col-md-3 mb-3">
-        <label for="bathrooms" class="form-label">Bathrooms</label>
-        <input type="number" name="bathrooms" id="bathrooms" class="form-control" min="0" max="100" value="<?php echo h($property['bathrooms'] ?? ''); ?>" required>
-    </div>
-    <div class="col-6 col-md-3 mb-3">
-        <label for="area_sqft" class="form-label">Area (sqft)</label>
-        <input type="number" name="area_sqft" id="area_sqft" class="form-control" min="0" max="99999" value="<?php echo h($property['area_sqft'] ?? ''); ?>" required>
-    </div>
+<div class="panel form"><h2>Photos</h2>
+<?php if ($photos): ?><ul class="shots"><?php foreach ($photos as $i => $photo): ?><li><img src="<?= pic($photo, 300) ?>" alt=""><label class="tick"><input type="radio" name="cover" value="<?= $i ?>"<?= $i ? '' : ' checked' ?>>Cover</label><label class="tick"><input type="checkbox" name="remove[]" value="<?= $i ?>">Remove</label></li><?php endforeach; ?></ul><?php endif; ?>
+<label class="f drop"><?= $photos ? 'Add more photos' : 'Choose up to 8 photos' ?><input type="file" name="images[]" accept="image/jpeg,image/png,image/gif,image/webp" multiple data-show="new-photos"<?= $photos ? '' : ' required' ?>><small>JPG, PNG, WebP or GIF, each under 5 MB.<?= $photos ? '' : ' The first one becomes the cover.' ?></small></label>
+<div id="new-photos" class="shots new"></div>
 </div>
-<div class="row">
-    <div class="col-md-6 mb-3">
-        <label for="furnished" class="form-label">Furnishing</label>
-        <select name="furnished" id="furnished" class="form-select" required>
-            <?php foreach (['unfurnished' => 'Unfurnished', 'semi-furnished' => 'Semi-furnished', 'furnished' => 'Furnished'] as $value => $label): ?>
-                <option value="<?php echo $value; ?>" <?php echo ($property['furnished'] ?? '') === $value ? 'selected' : ''; ?>><?php echo $label; ?></option>
-            <?php endforeach; ?>
-        </select>
-    </div>
-    <div class="col-md-6 mb-3">
-        <label for="status" class="form-label">Status</label>
-        <select name="status" id="status" class="form-select" required>
-            <?php foreach (['listed' => 'Listed (visible to renters)', 'occupied' => 'Occupied', 'unlisted' => 'Unlisted (hidden)'] as $value => $label): ?>
-                <option value="<?php echo $value; ?>" <?php echo ($property['status'] ?? '') === $value ? 'selected' : ''; ?>><?php echo $label; ?></option>
-            <?php endforeach; ?>
-        </select>
-    </div>
-</div>
-<div class="mb-3">
-    <label for="amenities" class="form-label">Amenities (separate with commas)</label>
-    <input type="text" name="amenities" id="amenities" class="form-control" maxlength="255" placeholder="Parking, Lift, Generator" value="<?php echo h($property['amenities'] ?? ''); ?>">
-</div>
-<div class="mb-3">
-    <label for="description" class="form-label">Description</label>
-    <textarea name="description" id="description" class="form-control" rows="5"><?php echo h($property['description'] ?? ''); ?></textarea>
 </div>

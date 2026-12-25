@@ -18,19 +18,10 @@ function post(string $name): string
     return is_string($value) ? trim($value) : '';
 }
 
-/** Shows a message on the next page. $type is a Bootstrap alert type. */
+/** Shows a message on the next page. $type is success, info, warning or danger. */
 function flash(string $message, string $type = 'success'): void
 {
     $_SESSION['flash'] = [$type, $message];
-}
-
-function show_flash(): void
-{
-    if (!empty($_SESSION['flash'])) {
-        [$type, $message] = $_SESSION['flash'];
-        unset($_SESSION['flash']);
-        echo '<div class="container mt-4"><div class="alert alert-' . $type . ' mb-0" role="alert">' . h($message) . '</div></div>';
-    }
 }
 
 function csrf_token(): string
@@ -74,7 +65,7 @@ function has_role(string $role): bool
 function require_role(string $role): void
 {
     if (!has_role($role)) {
-        redirect('login.php');
+        redirect(ROOT . 'login.php');
     }
 }
 
@@ -102,33 +93,132 @@ function favorite_ids(): array
     return $ids;
 }
 
-/** One property card, used by the home page, the search results and the listings page. */
-function property_card(array $row): string
+const SORTS = ['new' => 'Newest first', 'low' => 'Lowest rent', 'high' => 'Highest rent', 'big' => 'Largest'];
+const VISIT_TIMES = ['09:00', '11:00', '13:00', '15:00', '17:00', '19:00'];
+const FURNISHED = ['unfurnished' => 'Unfurnished', 'semi-furnished' => 'Semi-furnished', 'furnished' => 'Furnished'];
+
+/** Listed homes that match the filters in $f. Returns [rows, total]. Unknown or odd values are ignored. */
+function find_homes(array $f, int $limit, int $offset = 0): array
 {
-    $saved = isset(favorite_ids()[$row['id']]);
-    return '
-      <div class="col">
-        <div class="listing-card position-relative">
-          <img src="' . h($row['image_url']) . '" class="card-img-top" alt="' . h($row['title']) . '" loading="lazy">
-          <button type="button" class="btn btn-light btn-favorite' . ($saved ? ' text-danger' : '') . '" data-property-id="' . (int) $row['id'] . '" aria-label="Save to favorites" style="position: absolute; top: 10px; right: 10px;">
-            <i class="bi ' . ($saved ? 'bi-heart-fill' : 'bi-heart') . '"></i>
-          </button>
-          <div class="card-body">
-            <h5 class="card-title">' . h($row['title']) . '</h5>
-            <p class="card-text text-muted"><i class="bi bi-geo-alt-fill"></i> ' . h($row['address']) . '</p>
-            <div class="d-flex justify-content-between align-items-center">
-              <p class="price mb-0">৳' . number_format((float) $row['price']) . '/mo</p>
-              <a href="property_details.php?id=' . (int) $row['id'] . '" class="btn btn-sm btn-outline-primary">Details</a>
-            </div>
-            <hr>
-            <div class="features">
-              <span><i class="bi bi-door-open"></i> ' . (int) $row['bedrooms'] . ' Beds</span>
-              <span><i class="bi bi-droplet"></i> ' . (int) $row['bathrooms'] . ' Baths</span>
-              <span><i class="bi bi-rulers"></i> ' . (int) $row['area_sqft'] . ' sqft</span>
-            </div>
-          </div>
-        </div>
-      </div>';
+    $text = fn(string $k): string => is_string($f[$k] ?? null) ? trim($f[$k]) : '';
+    $number = fn(string $k): int => is_numeric($text($k)) ? max(0, (int) $text($k)) : 0;
+    $where = "status = 'listed'";
+    $types = '';
+    $params = [];
+    $add = function (string $sql, string $type, ...$values) use (&$where, &$types, &$params): void {
+        $where .= " AND $sql";
+        $types .= $type;
+        array_push($params, ...$values);
+    };
+    foreach (preg_split('/[\s,]+/', $text('location'), 6, PREG_SPLIT_NO_EMPTY) as $word) {
+        $add('CONCAT_WS(" ", title, address, city) LIKE ?', 's', "%$word%");
+    }
+    foreach (['bedrooms' => 'bedrooms >= ?', 'bathrooms' => 'bathrooms >= ?', 'min_price' => 'price >= ?', 'max_price' => 'price <= ?'] as $k => $sql) {
+        if ($number($k)) {
+            $add($sql, 'i', $number($k));
+        }
+    }
+    if (isset(FURNISHED[$text('furnished')])) {
+        $add('furnished = ?', 's', $text('furnished'));
+    }
+    $order = ['low' => 'price', 'high' => 'price DESC', 'big' => 'area_sqft DESC'][$text('sort')] ?? 'created_at DESC';
+    $total = (int) query("SELECT COUNT(*) AS n FROM properties WHERE $where", $types, ...$params)->fetch_assoc()['n'];
+    $rows = query("SELECT * FROM properties WHERE $where ORDER BY $order, id DESC LIMIT ? OFFSET ?", $types . 'ii', ...[...$params, $limit, $offset]);
+    return [$rows->fetch_all(MYSQLI_ASSOC), $total];
+}
+
+/** The part of town in an address: "House 123, Road 45, Gulshan 2" gives "Gulshan 2". */
+function area_of(array $home): string
+{
+    $parts = explode(',', $home['address']);
+    return trim(end($parts)) ?: $home['city'];
+}
+
+function taka($amount): string
+{
+    return '৳' . number_format((float) $amount);
+}
+
+/** Address of a photo, at the size it is shown in. */
+function pic(?string $url, int $width = 800): string
+{
+    $url = (string) $url;
+    if (str_starts_with($url, 'https://images.unsplash.com/')) {
+        return h(strtok($url, '?') . "?auto=format&fit=crop&q=70&w=$width");
+    }
+    return h(str_starts_with($url, 'http') ? $url : ROOT . $url);
+}
+
+/** All photos of a home, the cover first. */
+function photos(array $home): array
+{
+    $more = array_column(query('SELECT url FROM property_images WHERE property_id = ? ORDER BY id', 'i', $home['id'])->fetch_all(MYSQLI_ASSOC), 'url');
+    return array_values(array_unique(array_filter([$home['image_url'], ...$more])));
+}
+
+/** One home as a card, used on every page that lists homes. */
+function property_card(array $home): string
+{
+    $id = (int) $home['id'];
+    $saved = isset(favorite_ids()[$id]);
+    return '<article class="home">
+        <a class="pic" href="' . ROOT . "property_details.php?id=$id" . '" tabindex="-1" aria-hidden="true"><img src="' . pic($home['image_url'], 720) . '" alt="" loading="lazy"></a>
+        <button type="button" class="save" data-save="' . $id . '" aria-pressed="' . ($saved ? 'true' : 'false') . '" aria-label="Save ' . h($home['title']) . '">' . icon('heart') . '</button>
+        <p class="rent">' . taka($home['price']) . ' <small>a month</small></p>
+        <h3><a href="' . ROOT . "property_details.php?id=$id" . '">' . h($home['title']) . '</a></h3>
+        <p class="mute">' . h(area_of($home) . ', ' . $home['city']) . '</p>
+        ' . facts($home) . '
+    </article>';
+}
+
+function facts(array $home): string
+{
+    $item = fn(string $icon, string $text): string => '<li>' . icon($icon) . $text . '</li>';
+    return '<ul class="facts">' . $item('bed', (int) $home['bedrooms'] . ' bed') . $item('bath', (int) $home['bathrooms'] . ' bath') . $item('area', number_format((int) $home['area_sqft']) . ' sq ft') . '</ul>';
+}
+
+function stars($rating): string
+{
+    $full = (int) round((float) $rating);
+    return '<span class="rate" role="img" aria-label="' . $full . ' out of 5">' . str_repeat('★', $full) . '<b>' . str_repeat('★', 5 - $full) . '</b></span>';
+}
+
+/** Five stars to choose from. */
+function star_input(string $id): string
+{
+    $html = '<div class="stars">';
+    for ($n = 5; $n >= 1; $n--) {
+        $html .= "<input type=\"radio\" name=\"rating\" id=\"$id$n\" value=\"$n\" required><label for=\"$id$n\" title=\"$n of 5\">★<span class=\"sr\">$n of 5</span></label>";
+    }
+    return $html . '</div>';
+}
+
+function status_tag(string $status): string
+{
+    $kind = ['approved' => 'good', 'confirmed' => 'good', 'listed' => 'good', 'pending' => 'wait', 'occupied' => 'wait'][$status] ?? 'off';
+    $text = ['pending' => 'Waiting', 'unlisted' => 'Hidden', 'occupied' => 'Rented'][$status] ?? ucfirst($status);
+    return "<span class=\"tag $kind\">$text</span>";
+}
+
+/** <option> tags for a select. */
+function options(array $choices, $selected): string
+{
+    $html = '';
+    foreach ($choices as $value => $label) {
+        $html .= '<option value="' . h($value) . '"' . ((string) $value === (string) $selected ? ' selected' : '') . '>' . h($label) . '</option>';
+    }
+    return $html;
+}
+
+function initials(string $name): string
+{
+    $words = preg_split('/\s+/', trim($name)) ?: [''];
+    return h(mb_strtoupper(mb_substr($words[0], 0, 1) . (count($words) > 1 ? mb_substr(end($words), 0, 1) : '')));
+}
+
+function count_of(string $sql, string $types = '', ...$params): int
+{
+    return (int) query($sql, $types, ...$params)->fetch_row()[0];
 }
 
 /**
@@ -148,6 +238,7 @@ function read_property_form(): array
         'furnished' => post('furnished'),
         'amenities' => post('amenities'),
         'status' => post('status') ?: 'listed',
+        'available_from' => post('available_from') ?: null,
     ];
     $errors = [];
     foreach (['title' => 255, 'address' => 255, 'city' => 100] as $field => $max) {
@@ -169,37 +260,48 @@ function read_property_form(): array
     if (!in_array($values['status'], ['listed', 'occupied', 'unlisted'], true)) {
         $errors[] = 'Please choose a valid status.';
     }
+    $date = DateTime::createFromFormat('Y-m-d', (string) $values['available_from']);
+    if ($values['available_from'] !== null && (!$date || $date->format('Y-m-d') !== $values['available_from'])) {
+        $errors[] = 'Please choose a valid date for when the home is free.';
+    }
     if (mb_strlen($values['amenities']) > 255) {
         $errors[] = 'Please keep the amenities under 255 characters.';
     }
     return [$values, $errors];
 }
 
-/** Saves an uploaded property photo. Returns [path, error]; both are empty when nothing was uploaded. */
-function save_property_image(string $field): array
+/** Saves the photos sent in $field[]. Returns [paths, error]. When one photo is bad, none are kept. */
+function save_photos(string $field, int $limit): array
 {
-    $file = $_FILES[$field] ?? null;
-    if (!$file || $file['error'] === UPLOAD_ERR_NO_FILE) {
-        return ['', ''];
+    $files = $_FILES[$field] ?? null;
+    $paths = [];
+    $error = '';
+    foreach (is_array($files['name'] ?? null) ? array_keys($files['name']) : [] as $i) {
+        if ($files['error'][$i] === UPLOAD_ERR_NO_FILE) {
+            continue;
+        }
+        // Decide by the file's contents, never by the name the visitor gave it
+        $types = [IMAGETYPE_JPEG => 'jpg', IMAGETYPE_PNG => 'png', IMAGETYPE_GIF => 'gif', IMAGETYPE_WEBP => 'webp'];
+        $extension = $files['error'][$i] === UPLOAD_ERR_OK ? $types[@getimagesize($files['tmp_name'][$i])[2] ?? 0] ?? null : null;
+        $folder = __DIR__ . '/../uploads';
+        $name = bin2hex(random_bytes(16)) . ".$extension";
+        if (count($paths) >= $limit) {
+            $error = 'A home can have up to 8 photos.';
+        } elseif ($files['error'][$i] !== UPLOAD_ERR_OK || $files['size'][$i] > 5 * 1024 * 1024) {
+            $error = 'Each photo must be smaller than 5 MB.';
+        } elseif (!$extension) {
+            $error = 'Please use JPG, PNG, WebP or GIF photos.';
+        } elseif ((!is_dir($folder) && !mkdir($folder, 0755, true)) || !move_uploaded_file($files['tmp_name'][$i], "$folder/$name")) {
+            $error = 'The photo could not be saved. Please try again.';
+        } else {
+            $paths[] = "uploads/$name";
+        }
     }
-    if ($file['error'] !== UPLOAD_ERR_OK || $file['size'] > 5 * 1024 * 1024) {
-        return ['', 'The photo could not be uploaded. Please use one smaller than 5 MB.'];
+    if ($error) {
+        array_map('delete_property_image', $paths);
+        return [[], $error];
     }
-    // Decide by the file's contents, never by the name the visitor gave it
-    $types = [IMAGETYPE_JPEG => 'jpg', IMAGETYPE_PNG => 'png', IMAGETYPE_GIF => 'gif'];
-    $extension = $types[@getimagesize($file['tmp_name'])[2] ?? 0] ?? null;
-    if (!$extension) {
-        return ['', 'Invalid file type. Only JPG, PNG and GIF photos are allowed.'];
-    }
-    $folder = __DIR__ . '/../uploads';
-    if (!is_dir($folder)) {
-        mkdir($folder, 0755, true);
-    }
-    $name = bin2hex(random_bytes(16)) . ".$extension";
-    if (!move_uploaded_file($file['tmp_name'], "$folder/$name")) {
-        return ['', 'The photo could not be saved. Please try again.'];
-    }
-    return ["uploads/$name", ''];
+    return [$paths, ''];
 }
 
 /** Deletes a photo this site uploaded. Photos on other websites are left alone. */

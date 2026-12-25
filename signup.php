@@ -1,129 +1,47 @@
 <?php
-require_once 'config/db.php';
-require_once 'includes/functions.php';
-
+require 'config/db.php';
+if (logged_in()) {
+    redirect(dashboard_url());
+}
+$fields = ['name' => '', 'email' => '', 'phone' => '', 'nid' => '', 'user_type' => ($_GET['as'] ?? '') === 'owner' ? 'owner' : 'renter'];
 $errors = [];
-$success_message = '';
 
-if ($_SERVER["REQUEST_METHOD"] == "POST") {
-    // Sanitize inputs
-    $name = post('name');
-    $email = post('email');
-    $phone = post('phone');
-    $nid = post('nid');
-    $user_type = post('user_type');
-    $password = (string) ($_POST['password'] ?? '');
-    $confirm_password = (string) ($_POST['confirm_password'] ?? '');
-
-    // Validations
-    if (empty($name)) $errors[] = "Name is required.";
-    if (empty($email) || !filter_var($email, FILTER_VALIDATE_EMAIL)) $errors[] = "A valid email is required.";
-    if (empty($phone)) $errors[] = "Phone number is required.";
-    if (empty($nid)) $errors[] = "NID is required.";
-    // Only these two can be chosen here. Without this check anyone could register as an admin.
-    if (!in_array($user_type, ['renter', 'owner'], true)) $errors[] = "Please select user type.";
-    if (!csrf_ok()) $errors[] = "Your session expired. Please try again.";
-    if (empty($password) || strlen($password) < 6) $errors[] = "Password must be at least 6 characters long.";
-    if ($password !== $confirm_password) $errors[] = "Passwords do not match.";
-
-    // Check if email already exists
-    $stmt = $conn->prepare("SELECT id FROM users WHERE email = ?");
-    $stmt->bind_param("s", $email);
-    $stmt->execute();
-    $stmt->store_result();
-    if ($stmt->num_rows > 0) $errors[] = "This email is already registered.";
-    $stmt->close();
-
-    // NID Verification
-    $is_nid_verified = verifyNID($nid);
-    if (!$is_nid_verified) {
-        $errors[] = "The provided NID is not valid.";
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    foreach ($fields as $name => $_) {
+        $fields[$name] = post($name);
     }
-
-    if (empty($errors)) {
-        $hashed_password = password_hash($password, PASSWORD_DEFAULT);
-        
-        $stmt = $conn->prepare("INSERT INTO users (name, email, password, phone, nid, user_type, nid_verified) VALUES (?, ?, ?, ?, ?, ?, ?)");
-        $nid_verified_int = $is_nid_verified ? 1 : 0;
-        $stmt->bind_param("ssssssi", $name, $email, $hashed_password, $phone, $nid, $user_type, $nid_verified_int);
-
-        if ($stmt->execute()) {
-            $success_message = "Registration successful! You can now <a href='login.php'>log in</a>.";
-        } else {
-            $errors[] = "Something went wrong. Please try again later.";
-        }
-        $stmt->close();
+    $password = (string) ($_POST['password'] ?? '');
+    if (!csrf_ok()) $errors[] = 'Your session expired. Please try again.';
+    if ($fields['name'] === '' || mb_strlen($fields['name']) > 100) $errors[] = 'Please enter your name.';
+    if (!filter_var($fields['email'], FILTER_VALIDATE_EMAIL) || strlen($fields['email']) > 100) $errors[] = 'Please enter a valid email address.';
+    if (!preg_match('/^\+?[\d\s-]{7,20}$/', $fields['phone'])) $errors[] = 'Please enter a valid phone number.';
+    if (!verifyNID($fields['nid'])) $errors[] = 'An NID number has 10, 13 or 17 digits.';
+    // Only these two can be chosen here. Without this check anyone could register as an admin.
+    if (!in_array($fields['user_type'], ['renter', 'owner'], true)) $errors[] = 'Please choose whether you rent or own.';
+    if (strlen($password) < 8) $errors[] = 'Please use a password with at least 8 characters.';
+    if ($password !== (string) ($_POST['confirm_password'] ?? '')) $errors[] = 'The two passwords are different.';
+    if (!$errors && count_of('SELECT COUNT(*) FROM users WHERE email = ?', 's', $fields['email'])) $errors[] = 'This email already has an account. Try logging in.';
+    if (!$errors) {
+        query('INSERT INTO users (name, email, password, phone, nid, user_type, nid_verified) VALUES (?, ?, ?, ?, ?, ?, 1)', 'ssssss',
+            $fields['name'], $fields['email'], password_hash($password, PASSWORD_DEFAULT), $fields['phone'], $fields['nid'], $fields['user_type']);
+        flash('Your account is ready. Please log in.');
+        redirect('login.php');
     }
 }
+page_start('Open an account');
 ?>
-
-<?php include 'includes/header.php'; ?>
-
-<div class="container my-5">
-    <div class="row justify-content-center">
-        <div class="col-md-6">
-            <div class="card shadow-sm">
-                <div class="card-body p-5">
-                    <h2 class="text-center mb-4">Create an Account</h2>
-
-                    <?php if (!empty($errors)): ?>
-                        <div class="alert alert-danger">
-                            <?php foreach ($errors as $error): ?>
-                                <p class="mb-0"><?php echo $error; ?></p>
-                            <?php endforeach; ?>
-                        </div>
-                    <?php endif; ?>
-
-                    <?php if ($success_message): ?>
-                        <div class="alert alert-success"><?php echo $success_message; ?></div>
-                    <?php else: ?>
-                        <form action="signup.php" method="post">
-                            <?php echo csrf_field(); ?>
-                            <div class="mb-3">
-                                <label for="name" class="form-label">Full Name</label>
-                                <input type="text" class="form-control" id="name" name="name" value="<?php echo h($name ?? ''); ?>" required>
-                            </div>
-                            <div class="mb-3">
-                                <label for="email" class="form-label">Email Address</label>
-                                <input type="email" class="form-control" id="email" name="email" value="<?php echo h($email ?? ''); ?>" required>
-                            </div>
-                            <div class="mb-3">
-                                <label for="phone" class="form-label">Phone Number</label>
-                                <input type="tel" class="form-control" id="phone" name="phone" value="<?php echo h($phone ?? ''); ?>" required>
-                            </div>
-                            <div class="mb-3">
-                                <label for="nid" class="form-label">NID Number</label>
-                                <input type="text" class="form-control" id="nid" name="nid" value="<?php echo h($nid ?? ''); ?>" required>
-                                <div id="nid_status" class="form-text mt-1"></div>
-                            </div>
-                             <div class="mb-3">
-                                <label class="form-label">Register as</label>
-                                <div class="form-check">
-                                    <input class="form-check-input" type="radio" name="user_type" id="type_renter" value="renter" checked>
-                                    <label class="form-check-label" for="type_renter">Renter</label>
-                                </div>
-                                <div class="form-check">
-                                    <input class="form-check-input" type="radio" name="user_type" id="type_owner" value="owner" <?php echo ($user_type ?? '') === 'owner' ? 'checked' : ''; ?>>
-                                    <label class="form-check-label" for="type_owner">Property Owner</label>
-                                </div>
-                            </div>
-                            <div class="mb-3">
-                                <label for="password" class="form-label">Password</label>
-                                <input type="password" class="form-control" id="password" name="password" required>
-                            </div>
-                            <div class="mb-3">
-                                <label for="confirm_password" class="form-label">Confirm Password</label>
-                                <input type="password" class="form-control" id="confirm_password" name="confirm_password" required>
-                            </div>
-                            <div class="d-grid">
-                                <button type="submit" class="btn btn-primary btn-lg">Sign Up</button>
-                            </div>
-                        </form>
-                    <?php endif; ?>
-                </div>
-            </div>
-        </div>
-    </div>
+<div class="door">
+<div><h1>Open your account</h1><p class="lead" style="margin-top:18px">It is free for renters and owners. This is a demo, so please do not use a real NID number.</p></div>
+<div><form class="form" method="post">
+<?php show_errors($errors); ?>
+<?= csrf_field() ?>
+<fieldset class="f"><legend>I want to</legend><div class="pills"><label><input type="radio" name="user_type" value="renter"<?= $fields['user_type'] === 'owner' ? '' : ' checked' ?>>Rent a home</label><label><input type="radio" name="user_type" value="owner"<?= $fields['user_type'] === 'owner' ? ' checked' : '' ?>>List my home</label></div></fieldset>
+<label class="f">Full name <input name="name" maxlength="100" autocomplete="name" value="<?= h($fields['name']) ?>" required></label>
+<div class="pair"><label class="f">Email <input type="email" name="email" maxlength="100" autocomplete="email" value="<?= h($fields['email']) ?>" required></label><label class="f">Phone <input type="tel" name="phone" maxlength="20" autocomplete="tel" value="<?= h($fields['phone']) ?>" required></label></div>
+<label class="f">NID number <input name="nid" inputmode="numeric" pattern="\d{10}|\d{13}|\d{17}" title="10, 13 or 17 digits" value="<?= h($fields['nid']) ?>" required><small>10, 13 or 17 digits</small></label>
+<div class="pair"><label class="f">Password <input type="password" name="password" minlength="8" autocomplete="new-password" required></label><label class="f">Same password again <input type="password" name="confirm_password" minlength="8" autocomplete="new-password" required></label></div>
+<button class="btn act wide">Open my account</button>
+</form>
+<p class="side-note">By opening an account you accept the <a href="terms.php">terms</a>. Already have one? <a class="link" href="login.php">Log in</a>.</p></div>
 </div>
-
-<?php include 'includes/footer.php'; ?>
+<?php page_end();

@@ -24,5 +24,5 @@ if ($status === 'approved') {
 }
 $conn->commit();
 
-flash($status === 'approved' ? 'Application approved. The property is now marked as occupied.' : 'Application rejected.');
+flash($status === 'approved' ? 'Approved. The home is now marked as rented.' : 'The application was rejected.');
 redirect('dashboard_owner.php');
