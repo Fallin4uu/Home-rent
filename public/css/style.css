@@ -10,7 +10,7 @@
   --soft-2: #ffdfd0;
   --line: #d5dae6;
   --star: #e2600f;
-  --word: 18.4vw;
+  --word: min(16.3vw, 242px);
   --g: max(4vw, 16px);
   --w: min(1360px, calc(100vw - 2 * var(--g)));
   --out: cubic-bezier(.2, .8, .2, 1);
